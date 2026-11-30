@@ -104,7 +104,7 @@ def build_pptx() -> None:
             [
                 "Amount in, risk profile in, four stocks out.",
                 "Historical illustration only. No trades. No promised return.",
-                "Add group member names before the in-class presentation.",
+                "Team: William Nguyen, Amy Wong, Bryce Brewster, and Joshua Bemowski.",
             ],
         ),
         (
@@ -194,7 +194,7 @@ def build_pptx() -> None:
                 "README: setup, data source, features, report, slides, and a line for the one-minute Loom URL.",
                 "Report: docs/report. Slides: docs/presentation. Tests and the workbook: docs/verification.",
                 "Screenshots: docs/screenshots. AI disclosure: docs/AI_USE.md.",
-                "Add team names on the title slide and the report. Paste the Loom URL into README.md.",
+                "Team names are on the title slide and in the report. Paste the Loom URL into README.md.",
             ],
         ),
     ]

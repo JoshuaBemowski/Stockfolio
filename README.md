@@ -4,7 +4,7 @@ An educational website that suggests a four-stock portfolio from an investment a
 
 This is a teaching tool. It does not place trades and it does not promise a return. No account is required. No AI service is called while the site is running.
 
-**Team members:** add each person's name here before the in-class presentation.
+**Team members:** William Nguyen, Amy Wong, Bryce Brewster, and Joshua Bemowski.
 
 **One-minute Loom video:** paste the URL here before submitting the repository on Canvas.
 

@@ -1,6 +1,6 @@
 # Stockfolio: an educational stock portfolio suggestion engine
 
-**Course final project.** Add each group member's name here before the in-class presentation. Prepared from the Seaphant GitHub account.
+**Course final project.** Team: William Nguyen, Amy Wong, Bryce Brewster, and Joshua Bemowski.
 
 Stockfolio is a small website for a first-time investor. The visitor enters a dollar amount, picks Conservative, Balanced, or Growth, and sees four stocks, a reason for each, and what that mix did over the past year. It does not place trades or promise a future return.
 

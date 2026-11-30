@@ -27,7 +27,7 @@ Checked against the running app, the test suite (604 passed), and the files in t
 | Dataset or refresh instructions | `docs/DATA.md` and README | Met |
 | Test cases and calculation verification | `tests/` and `docs/verification/` | Met |
 | README contents required by the brief | `README.md` | Met, except the two open items below |
-| Team-member names | README and report title | **Open.** Add names before the presentation. |
+| Team-member names | README and report title: William Nguyen, Amy Wong, Bryce Brewster, Joshua Bemowski | Met |
 | One-minute Loom URL in the README | Placeholder `LOOM_VIDEO_URL` | **Open.** Record the clip and paste the URL. |
 | GitHub repository URL submitted on Canvas | This project is the source. Push it to the group repository if that remote is not this one. | **Open** if the group repo is not the remote this branch is pushed to. |
 
