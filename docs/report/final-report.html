@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Stockfolio final report</title>
+<style>
+  @page { size: letter; margin: 0.75in; }
+  body { font-family: Georgia, serif; font-size: 11.5pt; line-height: 1.45; color: #1c2430; }
+  h1 { font-size: 20pt; line-height: 1.2; }
+  h2 { font-size: 14pt; margin-top: 1.3em; color: #1f6f6a; }
+  code { font-family: ui-monospace, monospace; font-size: 0.92em; }
+  figure { margin: 1em 0; }
+  figcaption { font-size: 10pt; color: #3d4a57; }
+</style></head><body>
+<h1>Stockfolio: an educational stock portfolio suggestion engine</h1>
+<p><strong>Course final project.</strong> Add each group member's name here before the in-class presentation. Prepared from the Seaphant GitHub account.</p>
+<p>Stockfolio is a small website for a first-time investor. The visitor enters a dollar amount, picks Conservative, Balanced, or Growth, and sees four stocks, a reason for each, and what that mix did over the past year. It does not place trades or promise a future return.</p>
+<h2>1. Problem and target users</h2>
+<p>A financial-literacy organization wants beginners to see how a portfolio is built before they invest. Our user can name an amount and how much up-and-down movement they can stand. They should not need words like volatility until the page explains them.</p>
+<p>The useful result is a short example, not a stock tip: four familiar companies, a reason for each, dollars beside each percentage, a comparison with splitting the money equally, and a 10% drop. Afterward the visitor should be able to say that, in this example, more risk went with a higher past return, and that several sectors did not soften a loss that hit every stock by the same amount.</p>
+<h2>2. Project objective and requirements</h2>
+<p>The objective is a working educational application. Inputs are an investment amount and one risk profile. The engine uses about one year of prices and a diversification rule. It must compute historical return, show the sector from the data source, and compute portfolio return as the weighted sum of the stock returns.</p>
+<p>Invalid amounts (blank, negative, non-numeric) and a missing or unknown profile must be rejected. The suggestion must hold four stocks from at least three sectors, allocate 100% of the money, show percentages and dollars, explain the picks and the profile, compare an equal-weight portfolio, and show the loss and remaining value after a 10% decline in every selected stock. No login. While it runs, the app must not call an AI service to pick stocks or write the recommendation.</p>
+<h2>3. Project scope and assumptions</h2>
+<p>The universe is 20 large U.S. companies, chosen by hand across nine sectors so a beginner recognizes the names. The window is 251 trading days, 28 November 2025 through 27 November 2026. Bonds, funds, and names outside the list are out of scope. "Estimated final value" means what these weights would have produced over that past window. It is not a forecast.</p>
+<p>Adjusted closes include dividends and splits. Fees and taxes are ignored, and dollars round to the cent. Volatility is the annualized sample standard deviation of daily returns. The profile settings were tuned so these three portfolios come out in risk order on this window only.</p>
+<h2>4. Data source and historical period</h2>
+<p>Prices and company profiles come from Yahoo Finance through yfinance 1.8.0, so the adjusted close and the sector come from one place. The download asks for 28 November 2025 through 28 November 2026. yfinance treats the end date as exclusive, so the last row is 27 November 2026, and all 251 dates were kept.</p>
+<p>We use Adjusted Close because a dividend makes the raw price fall even though the shareholder received the cash. Eighteen stocks paid dividends in the window; Amazon and Tesla paid none. Sector and industry text comes from <code>yfinance.Ticker(t).info</code>, with no fallback. The stock table is in <code>docs/DATA.md</code>.</p>
+<p><code>scripts/fetch_data.py</code> cleans offline and writes the CSVs the site actually reads. It does not call Yahoo during a page view. In this snapshot every repair count is zero, and one move was flagged and kept: NVIDIA rose 31.48% on 23 November 2026. Details are in <code>docs/DATA.md</code>. A later download can differ slightly, because Yahoo revises adjusted closes.</p>
+<h2>5. Stock-analysis calculations</h2>
+<p>Historical return is (final adjusted close − initial adjusted close) / initial adjusted close. Coca-Cola goes from 71.2265 to 97.4000, which is +36.75%. The same identity is shown for all 20 names, with company, sector, start and end prices, volatility, and the worst peak-to-trough drop.</p>
+<p>Volatility and drawdown are extra. They show that risk is not the same number as return. Portfolio return is the weighted sum of the four historical returns. Estimated final value is the amount times one plus that return, in cents. The equal-weight comparison uses the same formula with equal weights. The 10% case does not use past returns: each holding loses 10% of its dollars, and the portfolio loss is the sum.</p>
+<h2>6. Portfolio-suggestion strategy</h2>
+<p>Each stock receives a return rank and a volatility rank from 0 to 1 across the 20 names. Each profile has a target risk, tau, and a return appetite, alpha:</p>
+<p>score = alpha × return rank − (1 − alpha) × |volatility rank − tau|</p>
+<p>Conservative uses tau 0.00 and alpha 0.30, so the calmest stocks are preferred. Balanced uses tau 0.50 and alpha 0.50. Growth uses tau 1.00 and alpha 0.65, so past return counts more, while a jumpier stock still beats a calmer stock with the same return. Positive-return stocks come first. The builder then takes the best stock from a sector it does not yet hold, until it has four. Weights stay between 10% and 40% and sum to 100%. Conservative weights follow 1 / volatility, Balanced follows return per unit of volatility, and Growth follows past return.</p>
+<p>Simply buying the four highest returns would ignore sectors and make every profile the same list. A score that only punishes volatility also failed this year: jumpy stocks had often lost money, so Growth looked like Conservative. The risk target separates them. We checked the constants on this snapshot so volatility rises from Conservative to Balanced to Growth. The methodology page says that order was calibrated here, not discovered as a market law.</p>
+<p>For $10,000:</p>
+<ul>
+<li>Conservative: Duke Energy 29.84%, Coca-Cola 26.49%, Johnson &amp; Johnson 23.41%, Chevron 20.26%. Return +30.44% ($13,043.98), volatility 13.49%.</li>
+<li>Balanced: Johnson &amp; Johnson 32.11%, ExxonMobil 29.20%, Apple 22.49%, Walmart 16.20%. Return +33.77% ($13,377.46), volatility 14.33%.</li>
+<li>Growth: ExxonMobil 30.20%, Coca-Cola 26.61%, Eli Lilly 22.03%, Apple 21.16%. Return +35.22% ($13,522.11), volatility 14.93%.</li>
+</ul>
+<p>Each list covers four sectors. Growth still includes Coca-Cola, and the page explains why a strong return can outweigh the volatility target. An equal split of those four returned +34.47%, against +14.33% ($11,433.07) for an equal split of all 20. Most of that gap is which stocks were chosen, not a promise about next year. Portfolio volatility is also below the average volatility of the four stocks (20.19%, 24.79%, 26.44%), because they do not move together.</p>
+<h2>7. Architecture and application design</h2>
+<p>Stockfolio is a layered monolith. One Python process serves the pages and does the math. The workflow is short, there are no accounts, and the data fits in memory, so a separate service or database would add failures without helping a grader. The site and the math ship together. In return, each layer can be tested, and tests can substitute a fake dataset.</p>
+<p>The diagram is <code>docs/report/architecture.svg</code>. Six modules:</p>
+<ol>
+<li><strong>Data</strong> (<code>scripts/fetch_data.py</code>, <code>StockRepository</code>) downloads, cleans, and loads prices and sectors, and it refuses a broken or short snapshot.</li>
+<li><strong>Validation</strong> accepts an amount and a profile, or returns one message per bad field.</li>
+<li><strong>Analytics</strong> computes return, volatility, drawdown, and portfolio volatility.</li>
+<li><strong>Strategies</strong> scores, selects, weights, and explains. Pages never branch on the profile name.</li>
+<li><strong>Portfolio math</strong> caps weights, splits cents, builds both equal-weight comparisons, and applies the 10% decline.</li>
+<li><strong>Presentation</strong> is Flask routes, templates, and the chart. It calls <code>PortfolioService</code> only.</li>
+</ol>
+<p><code>GET /portfolio</code> calls <code>suggest</code>, which validates, reuses the cached analysis, asks the strategy to score and select, then asks the portfolio module for dollars, benchmarks, and the scenario. Home, methodology, and <code>/api/stocks</code>, <code>/api/profiles</code>, and <code>/api/portfolio</code> use the same service, so the page and the JSON agree. <code>GET /healthz</code> reports that the process is up.</p>
+<p>We used the Strategy pattern. <code>RiskStrategy</code> holds scoring, the one-stock-per-sector rule, and the shape of the explanations. Three subclasses change the weight rule and the wording, and they read alpha and tau from <code>config.py</code>. <code>get_strategy</code> picks the class. We preferred this to <code>if profile == "growth"</code> inside the service: the service stays a coordinator, each profile has its own tests, and another profile would be a new class plus a config row. The cost is extra types, and a dict of functions would have been shorter. We set that aside because Strategy puts the shared pipeline and the varying policy in obvious places. The web layer never contains a profile formula.</p>
+<h2>8. Acceptance criteria</h2>
+<ol>
+<li>The app starts from the committed snapshot and does not call Yahoo while serving a page.</li>
+<li>A valid amount and profile produce a suggestion. Blank, negative, zero, and non-numeric amounts, and a missing or unknown profile, return a specific message and HTTP 400.</li>
+<li>Every historical return equals (final − initial) / initial, and the sector shown is the stored Yahoo Finance label.</li>
+<li>A suggestion has four stocks, at least three sectors, weights summing to 100%, and dollars summing to the amount.</li>
+<li>The page shows ticker, company, sector, return, percentage, dollars, a reason, and how the profile changed the result.</li>
+<li>The same four stocks are also shown at equal weight, beside an equal-weight result for all 20.</li>
+<li>The 10% decline shows a loss of 10% of the amount and a remaining value of 90%.</li>
+<li>The methodology page states the formulas, the meaning of each profile, and the limitations.</li>
+</ol>
+<h2>9. Testing and calculation verification</h2>
+<p>The suite is 604 tests, all passing: 92 validation, 46 analytics, 87 strategies, 121 portfolio math, 81 service, 53 data, and 124 web and API. Most use an eight-stock fake history with hand-computed returns, so a Yahoo change cannot silently retune them. A smaller group loads the real snapshot and checks the three portfolios in section 6, including the volatility order.</p>
+<p><code>docs/verification/calculation_verification.xlsx</code> stores the first and last adjusted closes and computes return, contribution, final value, equal weight, and the 10% loss with spreadsheet formulas. <code>scripts/verify_calculations.py</code> rebuilds that file and stops if it disagrees with the service. Those are the $10,000 figures above. HTTP tests cover each profile, invalid input, escaping, the comparison, and the chart. Screenshots are in <code>docs/screenshots</code>.</p>
+<h2>10. Project risks and responses</h2>
+<p>Yahoo revises adjusted closes, so a later download can disagree with this file. We commit the snapshot and the raw download, and the app never fetches on a page view.</p>
+<p>This year favored energy and staples, so a high final value can look like proof the strategy works. Every page names the dates and calls the figure historical.</p>
+<p>NVIDIA's 31% day moves its return and volatility. We flag it in <code>docs/DATA.md</code> and keep the row.</p>
+<p>A beginner may treat the page as advice. There is no account, no trade button, a standing disclaimer, and a loss beside the gain.</p>
+<p>The hand-picked list omits firms that failed. We say so, and we show the equal-weight result for all 20. yfinance is unofficial; we use it only to build the snapshot.</p>
+<h2>11. Ethical concerns and product limitations</h2>
+<p>A past return above 30% might tempt someone to move real savings. We cannot stop that. We can refuse a buy button, refuse to forecast, and show the equal-weight case and the loss beside the gain. The suggestion ignores age, debts, job, and other holdings. It is not tax advice, and fees would shrink the gain. Four sectors help when one company fails. They do nothing when every name falls 10%. A calm stock can still appear under Growth; these labels are ours, not a regulatory category. Nothing about the visitor is stored.</p>
+<h2>12. AI-assisted development</h2>
+<p>AI tools helped with the module split, the code, the tests, and the wording of this report and the slides. The first pass used a Cursor cloud agent on a Claude model. The finishing pass, including this report, the slides, the verification workbook, and the strategy wording, was done with Grok in Cursor. None of that runs inside the application. <code>suggest</code> is ordinary Python over the CSV. After the first version we compared the three profiles with the data, saw that Growth was not actually riskier, and changed the score. Generated code still had to be checked against the assignment.</p>
+<h2>13. Final reflection</h2>
+<p>The hard part was making Conservative and Growth differ in a year when the calm stocks were also the ones that rose. A risk target, shown side by side, does that: on this data a higher target went with a higher past return, and diversification cut portfolio volatility below the average of the holdings. The required path is in place, from documented data and checked inputs through the four-stock suggestion, the equal-weight comparison, and the 10% decline. Twenty familiar companies remain a biased sample.</p>
+<figure><svg xmlns="http://www.w3.org/2000/svg" width="920" height="460" viewBox="0 0 920 460">
+  <style>
+    text { font-family: Georgia, "Times New Roman", serif; fill: #1c2430; }
+    .box { fill: #ffffff; stroke: #1f6f6a; stroke-width: 1.5; }
+    .soft { fill: #f3faf8; stroke: #1f6f6a; stroke-width: 1.5; }
+    .label { font-size: 15px; font-weight: 700; }
+    .sub { font-size: 12px; fill: #3d4a57; }
+    .arrow { stroke: #1f6f6a; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#1f6f6a"/>
+    </marker>
+  </defs>
+  <rect width="920" height="460" fill="#f7f8f6"/>
+  <text x="460" y="32" text-anchor="middle" class="label">Stockfolio layered architecture</text>
+  <rect class="box" x="330" y="50" width="260" height="52" rx="8"/>
+  <text x="460" y="72" text-anchor="middle" class="label">Browser</text>
+  <text x="460" y="90" text-anchor="middle" class="sub">Form, results, methodology</text>
+  <line class="arrow" x1="460" y1="102" x2="460" y2="128"/>
+  <rect class="box" x="250" y="130" width="420" height="58" rx="8"/>
+  <text x="460" y="154" text-anchor="middle" class="label">Presentation — stockfolio/web</text>
+  <text x="460" y="172" text-anchor="middle" class="sub">Routes, templates, charts. GET only. No strategy logic.</text>
+  <line class="arrow" x1="460" y1="188" x2="460" y2="214"/>
+  <rect class="soft" x="250" y="216" width="420" height="58" rx="8"/>
+  <text x="460" y="240" text-anchor="middle" class="label">Service facade — PortfolioService</text>
+  <text x="460" y="258" text-anchor="middle" class="sub">validate, then analyze, score, allocate, compare</text>
+  <line class="arrow" x1="320" y1="274" x2="150" y2="308"/>
+  <line class="arrow" x1="400" y1="274" x2="330" y2="308"/>
+  <line class="arrow" x1="520" y1="274" x2="560" y2="308"/>
+  <line class="arrow" x1="600" y1="274" x2="760" y2="308"/>
+  <rect class="box" x="30" y="310" width="180" height="64" rx="8"/>
+  <text x="120" y="336" text-anchor="middle" class="label">Validation</text>
+  <text x="120" y="354" text-anchor="middle" class="sub">amount and profile</text>
+  <rect class="box" x="230" y="310" width="180" height="64" rx="8"/>
+  <text x="320" y="336" text-anchor="middle" class="label">Analytics</text>
+  <text x="320" y="354" text-anchor="middle" class="sub">return, volatility</text>
+  <rect class="box" x="430" y="310" width="200" height="64" rx="8"/>
+  <text x="530" y="336" text-anchor="middle" class="label">Strategies</text>
+  <text x="530" y="354" text-anchor="middle" class="sub">Strategy pattern</text>
+  <rect class="box" x="650" y="310" width="200" height="64" rx="8"/>
+  <text x="750" y="336" text-anchor="middle" class="label">Portfolio math</text>
+  <text x="750" y="354" text-anchor="middle" class="sub">weights, scenario</text>
+  <line class="arrow" x1="320" y1="374" x2="320" y2="400"/>
+  <rect class="soft" x="180" y="402" width="560" height="42" rx="8"/>
+  <text x="460" y="428" text-anchor="middle" class="sub">Data — StockRepository reads data/prices.csv and data/stocks.csv. Refresh is offline: scripts/fetch_data.py calls yfinance.</text>
+</svg>
+<figcaption>Figure 1. Stockfolio layered architecture.</figcaption></figure>
+</body></html>

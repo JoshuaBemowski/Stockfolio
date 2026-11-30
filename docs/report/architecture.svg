@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="460" viewBox="0 0 920 460">
+  <style>
+    text { font-family: Georgia, "Times New Roman", serif; fill: #1c2430; }
+    .box { fill: #ffffff; stroke: #1f6f6a; stroke-width: 1.5; }
+    .soft { fill: #f3faf8; stroke: #1f6f6a; stroke-width: 1.5; }
+    .label { font-size: 15px; font-weight: 700; }
+    .sub { font-size: 12px; fill: #3d4a57; }
+    .arrow { stroke: #1f6f6a; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#1f6f6a"/>
+    </marker>
+  </defs>
+  <rect width="920" height="460" fill="#f7f8f6"/>
+  <text x="460" y="32" text-anchor="middle" class="label">Stockfolio layered architecture</text>
+  <rect class="box" x="330" y="50" width="260" height="52" rx="8"/>
+  <text x="460" y="72" text-anchor="middle" class="label">Browser</text>
+  <text x="460" y="90" text-anchor="middle" class="sub">Form, results, methodology</text>
+  <line class="arrow" x1="460" y1="102" x2="460" y2="128"/>
+  <rect class="box" x="250" y="130" width="420" height="58" rx="8"/>
+  <text x="460" y="154" text-anchor="middle" class="label">Presentation — stockfolio/web</text>
+  <text x="460" y="172" text-anchor="middle" class="sub">Routes, templates, charts. GET only. No strategy logic.</text>
+  <line class="arrow" x1="460" y1="188" x2="460" y2="214"/>
+  <rect class="soft" x="250" y="216" width="420" height="58" rx="8"/>
+  <text x="460" y="240" text-anchor="middle" class="label">Service facade — PortfolioService</text>
+  <text x="460" y="258" text-anchor="middle" class="sub">validate, then analyze, score, allocate, compare</text>
+  <line class="arrow" x1="320" y1="274" x2="150" y2="308"/>
+  <line class="arrow" x1="400" y1="274" x2="330" y2="308"/>
+  <line class="arrow" x1="520" y1="274" x2="560" y2="308"/>
+  <line class="arrow" x1="600" y1="274" x2="760" y2="308"/>
+  <rect class="box" x="30" y="310" width="180" height="64" rx="8"/>
+  <text x="120" y="336" text-anchor="middle" class="label">Validation</text>
+  <text x="120" y="354" text-anchor="middle" class="sub">amount and profile</text>
+  <rect class="box" x="230" y="310" width="180" height="64" rx="8"/>
+  <text x="320" y="336" text-anchor="middle" class="label">Analytics</text>
+  <text x="320" y="354" text-anchor="middle" class="sub">return, volatility</text>
+  <rect class="box" x="430" y="310" width="200" height="64" rx="8"/>
+  <text x="530" y="336" text-anchor="middle" class="label">Strategies</text>
+  <text x="530" y="354" text-anchor="middle" class="sub">Strategy pattern</text>
+  <rect class="box" x="650" y="310" width="200" height="64" rx="8"/>
+  <text x="750" y="336" text-anchor="middle" class="label">Portfolio math</text>
+  <text x="750" y="354" text-anchor="middle" class="sub">weights, scenario</text>
+  <line class="arrow" x1="320" y1="374" x2="320" y2="400"/>
+  <rect class="soft" x="180" y="402" width="560" height="42" rx="8"/>
+  <text x="460" y="428" text-anchor="middle" class="sub">Data — StockRepository reads data/prices.csv and data/stocks.csv. Refresh is offline: scripts/fetch_data.py calls yfinance.</text>
+</svg>
