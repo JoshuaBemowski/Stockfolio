@@ -83,6 +83,7 @@ class StockMetrics:
 class RiskProfile:
     key: str
     label: str
+    target_risk: float
     return_appetite: float
     weighting: str
     weighting_label: str

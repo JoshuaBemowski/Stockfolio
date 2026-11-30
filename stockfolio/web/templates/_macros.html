@@ -74,9 +74,14 @@
           </span>
           {% if not compact %}
           <span class="profile-option__summary">{{ profile.summary }}</span>
-          <span class="profile-option__meter" aria-hidden="true"><span style="width: {{ (profile.return_appetite * 100)|round(1) }}%"></span></span>
-          <span class="profile-option__focus">Score: {{ profile.return_appetite|pct_plain(0) }} return · {{ (1 - profile.return_appetite)|pct_plain(0) }} low risk</span>
-          <span class="profile-option__weighting">{{ profile.weighting_label }}</span>
+          <span class="risk-target">
+            <span class="risk-target__track" aria-hidden="true"><span class="risk-target__marker" style="left: {{ (profile.target_risk * 100)|round(1) }}%;"></span></span>
+            <span class="risk-target__text">Targets {{ profile.target_risk|risk_target }}</span>
+          </span>
+          <span class="profile-option__meta">
+            <span class="profile-option__focus">Score: {{ profile.return_appetite|pct_plain(0) }} past return · {{ (1 - profile.return_appetite)|pct_plain(0) }} risk match</span>
+            <span class="profile-option__weighting">{{ profile.weighting_label }}</span>
+          </span>
           {% endif %}
         </span>
       </label>
@@ -91,6 +96,120 @@
     <button class="button button--primary" type="submit">{{ 'Update portfolio' if compact else 'Suggest my portfolio' }}</button>
   </div>
 </form>
+{% endmacro %}
+
+{% macro profile_comparison_table(rows, table_id, caption, current_key=None, link_amount=None) %}
+<div class="table-scroll" role="region" aria-labelledby="{{ table_id }}-caption" tabindex="0">
+  <table class="data-table data-table--profiles" id="{{ table_id }}">
+    <caption id="{{ table_id }}-caption" class="visually-hidden">{{ caption }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Profile</th>
+        <th scope="col">Stocks</th>
+        <th scope="col" class="num">Historical return</th>
+        <th scope="col" class="num">Est. final value</th>
+        <th scope="col" class="col-vol">Est. portfolio volatility</th>
+        <th scope="col" class="num">Weighted&#8209;avg volatility</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set is_current = row.key == current_key %}
+      <tr class="profile-compare-row{{ ' is-current' if is_current }}">
+        <th scope="row">
+          <span class="profile-compare-row__name">
+            {% if link_amount and not is_current %}
+            <a href="{{ url_for('web.portfolio', amount=link_amount, profile=row.key) }}">{{ row.label }}</a>
+            {% else %}
+            {{ row.label }}
+            {% endif %}
+            {% if is_current %}<span class="tag tag--selected">Your choice</span>{% endif %}
+          </span>
+          <span class="profile-compare-row__target">Targets {{ row.target_risk|risk_target }}</span>
+        </th>
+        <td><span class="ticker-list">{% for ticker in row.tickers %}<span class="ticker-chip">{{ ticker }}</span>{% endfor %}</span></td>
+        <td class="num">{{ signed_pct(row.portfolio_return) }}</td>
+        <td class="num">{{ row.final_value|money }}</td>
+        <td class="col-vol">
+          <span class="mini-bar">
+            <span class="bar-track" aria-hidden="true"><span class="bar bar--risk" style="width: {{ bar_width(row.portfolio_volatility, row.scale) }}%;"></span></span>
+            <span class="num">{{ row.portfolio_volatility|pct_plain }}</span>
+          </span>
+        </td>
+        <td class="num">{{ row.weighted_avg_volatility|pct_plain }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro scatter_chart(chart, chart_id) %}
+{% set first_x = chart.x_ticks|first %}
+{% set last_x = chart.x_ticks|last %}
+{% set first_y = chart.y_ticks|first %}
+{% set last_y = chart.y_ticks|last %}
+<figure class="chart-figure">
+  <p class="chart-hint" aria-hidden="true">Swipe sideways to see the whole chart.</p>
+  <div class="chart-scroll" role="region" aria-labelledby="{{ chart_id }}-title" tabindex="0">
+    <svg class="chart{{ ' chart--has-selection' if chart.has_selection }}" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-labelledby="{{ chart_id }}-title {{ chart_id }}-desc" focusable="false">
+      <title id="{{ chart_id }}-title">Risk vs. return for {{ plural(chart.points|length, 'stock') }}</title>
+      <desc id="{{ chart_id }}-desc">Scatter plot. The horizontal axis is annualized volatility from {{ first_x.label }} to {{ last_x.label }}; the vertical axis is historical return from {{ first_y.label }} to {{ last_y.label }}, with a dashed line at 0%. Each dot is one stock, colored by sector and labeled with its ticker.{% if chart.has_selection %} The stocks in your portfolio are drawn larger with an outline and the others are faded.{% endif %} The same numbers are listed after the chart.</desc>
+      <g class="chart__grid">
+        {% for tick in chart.y_ticks %}
+        <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ tick.position }}" y2="{{ tick.position }}"></line>
+        {% endfor %}
+        {% for tick in chart.x_ticks %}
+        <line x1="{{ tick.position }}" x2="{{ tick.position }}" y1="{{ chart.top }}" y2="{{ chart.bottom }}"></line>
+        {% endfor %}
+      </g>
+      <line class="chart__zero" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.zero_y }}" y2="{{ chart.zero_y }}"></line>
+      <g class="chart__axis">
+        {% for tick in chart.x_ticks %}
+        <text x="{{ tick.position }}" y="{{ chart.bottom + 20 }}" text-anchor="middle">{{ tick.label }}</text>
+        {% endfor %}
+        {% for tick in chart.y_ticks %}
+        <text x="{{ chart.left - 10 }}" y="{{ tick.position + 4 }}" text-anchor="end"{% if tick.value == 0 %} class="is-zero"{% endif %}>{{ tick.label }}</text>
+        {% endfor %}
+        <text class="chart__axis-title" x="{{ (chart.left + chart.right) / 2 }}" y="{{ chart.height - 14 }}" text-anchor="middle">Annualized volatility (bigger price swings →)</text>
+        <text class="chart__axis-title" transform="translate(16 {{ (chart.top + chart.bottom) / 2 }}) rotate(-90)" text-anchor="middle">Historical return (higher gain →)</text>
+      </g>
+      <g class="chart__points">
+        {% for point in chart.points %}
+        <g class="pt sector-color--{{ point.sector_slug }}{{ ' is-selected' if point.selected }}" data-ticker="{{ point.ticker }}">
+          <title>{{ point.ticker }} · {{ point.name }} ({{ point.sector }}): volatility {{ point.volatility|pct_plain(1) }}, return {{ point.historical_return|pct(1) }}</title>
+          {% if point.selected %}<circle class="pt__ring" cx="{{ point.x }}" cy="{{ point.y }}" r="{{ point.ring_radius }}"></circle>{% endif %}
+          <circle class="pt__dot" cx="{{ point.x }}" cy="{{ point.y }}" r="{{ point.radius }}"></circle>
+          <text class="pt__label" x="{{ point.label_x }}" y="{{ point.label_y }}" text-anchor="{{ point.label_anchor }}">{{ point.ticker }}</text>
+        </g>
+        {% endfor %}
+      </g>
+    </svg>
+  </div>
+  <figcaption class="chart-caption">
+    <p>
+      Each dot is one stock. Further right means bigger day-to-day price swings; higher means a bigger gain over
+      the period. Dots below the dashed line lost money.{% if chart.has_selection %} Your picks are outlined; the
+      other stocks are faded.{% endif %}
+    </p>
+    <ul class="chart-legend" aria-label="Sector colors">
+      {% for sector, slug in chart.sectors %}
+      <li><span class="chart-legend__dot sector-color--{{ slug }}" aria-hidden="true"></span>{{ sector }}</li>
+      {% endfor %}
+      {% if chart.has_selection %}
+      <li><span class="chart-legend__dot chart-legend__dot--selected" aria-hidden="true"></span>In your portfolio</li>
+      {% endif %}
+    </ul>
+  </figcaption>
+  <div class="visually-hidden">
+    <p>Data shown in the risk vs. return chart:</p>
+    <ul>
+      {% for point in chart.points|sort(attribute='ticker') %}
+      <li>{{ point.ticker }} ({{ point.name }}, {{ point.sector }}): volatility {{ point.volatility|pct_plain }}, historical return {{ point.historical_return|pct }}{% if point.selected %}, in your portfolio{% endif %}.</li>
+      {% endfor %}
+    </ul>
+  </div>
+</figure>
 {% endmacro %}
 
 {% macro sector_chips(sectors) %}

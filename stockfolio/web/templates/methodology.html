@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import profile_comparison_table %}
 
 {% block title %}Methodology — Stockfolio{% endblock %}
 
@@ -87,11 +88,38 @@
       <p class="formula">rank_pct = (rank − 1) ÷ (<var>n</var> − 1) &nbsp;&nbsp;<span class="formula__note">ties share their average rank</span></p>
 
       <h3>Score</h3>
-      <p class="formula">score = <var>α</var> × return_rank − (1 − <var>α</var>) × volatility_rank</p>
+      <p class="formula">score = <var>α</var> × return_rank − (1 − <var>α</var>) × |volatility_rank − <var>τ</var>|</p>
+      <ul>
+        <li>
+          <strong><var>τ</var> (tau) is the profile’s target risk</strong>: where on the calm-to-dynamic scale the
+          profile wants its stocks to be. 0 means the calmest stock in the universe, 0.5 the middle of the pack,
+          and 1 the most volatile. The term |volatility_rank − <var>τ</var>| is how far a stock’s risk is from that
+          target, so stocks near the target lose the fewest points.
+        </li>
+        <li>
+          <strong><var>α</var> (alpha) is the profile’s return appetite</strong>: how much past return counts
+          compared with staying close to the target risk.
+        </li>
+        <li>
+          For Conservative (<var>τ</var> = 0) the formula becomes
+          <var>α</var> × return_rank − (1 − <var>α</var>) × volatility_rank: every bit of extra volatility costs points.
+        </li>
+      </ul>
+      <p>Stocks are sorted by score, best first; ties go to the calmer stock, then alphabetically by ticker.</p>
+
+      <h3>Why a risk target instead of just penalizing risk?</h3>
       <p>
-        <var>α</var> (alpha) is the profile’s <em>return appetite</em>. A high alpha rewards past return; a low
-        alpha mostly penalizes volatility. Stocks are sorted by score, best first; ties go to the calmer stock,
-        then alphabetically by ticker.
+        In this one-year window several of the most volatile stocks lost money while some calm stocks gained.
+        A score that only penalizes volatility therefore gave every profile nearly the same calm stocks, and
+        Growth could even end up calmer than Conservative. Giving each profile a target risk keeps the three
+        portfolios different and ordered by risk. The return term and the positive-return rule below stop Growth
+        from buying losing stocks just because they are volatile.
+      </p>
+      <p>
+        <strong>Calibration.</strong> The values of <var>α</var> and <var>τ</var> were chosen by checking them
+        against this dataset, so that on this data the estimated portfolio volatility rises from Conservative to
+        Balanced to Growth. That order comes from the calibration on these prices, not from a law of finance: with
+        other dates or other stocks the same settings could order the profiles differently.
       </p>
 
       <h3>Selection rules</h3>
@@ -106,7 +134,7 @@
       <p>Each profile turns the {{ rules.PORTFOLIO_SIZE }} picks into raw weights with its own rule (see the table below), then:</p>
       <ol>
         <li>Raw weights are scaled so they add up to 100%.</li>
-        <li>Every weight is kept between {{ rules.MIN_WEIGHT|pct_plain(0) }} and {{ rules.MAX_WEIGHT|pct_plain(0) }}: weights outside the range are capped and the difference is shared among the others in proportion, repeating until nothing changes.</li>
+        <li>Every weight is kept between {{ rules.MIN_WEIGHT|pct_plain(0) }} and {{ rules.MAX_WEIGHT|pct_plain(0) }}: weights that break a limit are pinned at it and the remaining weights are rescaled in proportion to their raw weights so the total stays 100%, repeating until no weight breaks a limit.</li>
         <li>Weights are rounded to {{ rules.WEIGHT_DECIMALS - 2 }} decimal places of a percent with the largest-remainder method so they add up to exactly 100.00%.</li>
         <li>Dollar amounts are rounded to whole cents the same way, so they add up to exactly the amount you entered.</li>
       </ol>
@@ -124,18 +152,21 @@
           <thead>
             <tr>
               <th scope="col">Profile</th>
+              <th scope="col">Target risk (τ)</th>
               <th scope="col" class="num">Return appetite (α)</th>
               <th scope="col">Weighting rule</th>
-              <th scope="col">In plain English</th>
             </tr>
           </thead>
           <tbody>
             {% for profile in profiles %}
             <tr>
-              <th scope="row">{{ profile.label }}</th>
+              <th scope="row">
+                <span class="profile-label">{{ profile.label }}</span>
+                <span class="profile-summary">{{ profile.summary }}</span>
+              </th>
+              <td><span class="num">{{ '%.2f'|format(profile.target_risk) }}</span> — targets {{ profile.target_risk|risk_target }}</td>
               <td class="num">{{ '%.2f'|format(profile.return_appetite) }}</td>
               <td>{{ profile.weighting_label }}</td>
-              <td>{{ profile.summary }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -146,6 +177,18 @@
         <div><dt><code>return_per_risk</code></dt><dd>raw weight = (max(return, 0) + {{ '%.2f'|format(rules.RETURN_FLOOR) }}) ÷ volatility. Money follows return earned per unit of risk.</dd></div>
         <div><dt><code>return</code></dt><dd>raw weight = max(return, 0) + {{ '%.2f'|format(rules.RETURN_FLOOR) }}. Money follows past return (a momentum tilt).</dd></div>
       </dl>
+
+      <h3>Calibration check on the current data</h3>
+      <p>
+        This table is computed live from the same snapshot: each profile builds a portfolio for an example
+        amount of {{ example_amount|money }} (the amount does not change which stocks are picked or the volatility).
+      </p>
+      {{ profile_comparison_table(calibration, 'calibration', 'Each risk profile applied to ' ~ (example_amount|money) ~ ' on the current data') }}
+      <div class="callout">
+        {% for note in calibration_notes %}
+        <p>{{ note }}</p>
+        {% endfor %}
+      </div>
     </section>
 
     <section class="card prose" id="portfolio-math" aria-labelledby="math-title">

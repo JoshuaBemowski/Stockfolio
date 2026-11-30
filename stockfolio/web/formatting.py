@@ -127,6 +127,23 @@ def long_date(value: object) -> str:
     return f"{parsed:%b} {parsed.day}, {parsed.year}"
 
 
+def risk_target(value: object) -> str:
+    """Plain words for a target-risk percentile (tau): 0 -> "the calmest stocks"."""
+    number = _to_decimal(value)
+    if number is None:
+        return MISSING
+    tau = float(number)
+    if tau <= 0.15:
+        return "the calmest stocks"
+    if tau <= 0.4:
+        return "calmer-than-average stocks"
+    if tau < 0.6:
+        return "middle-of-the-pack volatility"
+    if tau < 0.85:
+        return "livelier-than-average stocks"
+    return "the most dynamic stocks"
+
+
 def sector_slug(sector: object) -> str:
     """Stable CSS modifier for a sector badge; unknown sectors get the neutral style."""
     slug = re.sub(r"[^a-z0-9]+", "-", str(sector or "").lower()).strip("-")
@@ -200,6 +217,7 @@ FILTERS = {
     "long_date": long_date,
     "sector_slug": sector_slug,
     "web_url": web_url,
+    "risk_target": risk_target,
 }
 
 GLOBALS = {

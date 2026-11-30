@@ -4,16 +4,19 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import asdict
+from itertools import pairwise
 
 from flask import Blueprint, current_app, jsonify, render_template, request
 
 from stockfolio import config
 from stockfolio.models import ValidationError
-from stockfolio.web.formatting import points, tone
+from stockfolio.web.charts import risk_return_chart
+from stockfolio.web.formatting import pct, pct_plain, points, tone
 
 SERVICE_KEY = "stockfolio.service"
 DEFAULT_PROFILE = "balanced"
 SPARKLINE_POINTS = 52
+EXAMPLE_AMOUNT = "10000"
 
 bp = Blueprint("web", __name__)
 
@@ -89,13 +92,74 @@ def comparison_sentences(suggestion) -> list[str]:
     ]
 
 
-def analysis_context(service) -> dict:
+def profile_rows(service, amount_raw: object, current=None) -> list[dict]:
+    """One row per risk profile for the same amount; reuses `current` for its own profile."""
+    rows = []
+    for profile in service.profiles():
+        if current is not None and profile.key == current.profile.key:
+            suggestion = current
+        else:
+            suggestion = service.suggest(amount_raw, profile.key)
+        rows.append({
+            "key": profile.key,
+            "label": profile.label,
+            "target_risk": profile.target_risk,
+            "tickers": [holding.ticker for holding in suggestion.holdings],
+            "portfolio_return": suggestion.portfolio_return,
+            "final_value": suggestion.final_value,
+            "portfolio_volatility": suggestion.portfolio_volatility,
+            "weighted_avg_volatility": suggestion.weighted_avg_volatility,
+        })
+    scale = max((row["portfolio_volatility"] for row in rows), default=0.0)
+    for row in rows:
+        row["scale"] = scale
+    return rows
+
+
+def risk_return_takeaway(rows: list[dict]) -> str:
+    """One sentence on whether the riskiest profile also earned the most, phrased from the data."""
+    if len(rows) < 2:
+        return ""
+    calm = min(rows, key=lambda row: row["portfolio_volatility"])
+    risky = max(rows, key=lambda row: row["portfolio_volatility"])
+    if tone(risky["portfolio_volatility"] - calm["portfolio_volatility"]) == "neutral":
+        return (f"On this data, every profile ended up with about the same volatility "
+                f"({pct_plain(calm['portfolio_volatility'])}), so this comparison says little "
+                f"about risk and return.")
+    risky_text = (f"{risky['label']}'s volatility was {pct_plain(risky['portfolio_volatility'])} "
+                  f"with a {pct(risky['portfolio_return'])} return")
+    calm_text = (f"{calm['label']}'s was {pct_plain(calm['portfolio_volatility'])} "
+                 f"with {pct(calm['portfolio_return'])}")
+    gap = tone(risky["portfolio_return"] - calm["portfolio_return"])
+    if gap == "positive":
+        lead = "On this data, taking more risk went with higher past return"
+    elif gap == "negative":
+        lead = "On this data, taking more risk went with lower past return"
+    else:
+        lead = "On this data, taking more risk added no past return"
+    return f"{lead}: {risky_text}, while {calm_text}."
+
+
+def risk_order_note(rows: list[dict]) -> str:
+    """Whether estimated volatility rises with each profile's target risk on this data."""
+    ordered = sorted(rows, key=lambda row: row["target_risk"])
+    labels = " to ".join(row["label"] for row in ordered)
+    vols = [row["portfolio_volatility"] for row in ordered]
+    if all(tone(later - earlier) == "positive" for earlier, later in pairwise(vols)):
+        return (f"Estimated volatility rises from {labels}, which is what the risk targets were "
+                f"calibrated to do on this dataset.")
+    return (f"On this data the estimated volatilities do not rise steadily from {labels}, "
+            f"so the calibration's intended risk order does not hold here.")
+
+
+def analysis_context(service, selected=()) -> dict:
     stocks = service.stock_analysis()
     return {
         "dataset": service.dataset_info(),
         "stocks": stocks,
         "sparklines": service.price_history(SPARKLINE_POINTS),
         "sectors": sector_summary(stocks),
+        "chart": risk_return_chart(stocks, selected),
     }
 
 
@@ -124,24 +188,33 @@ def portfolio():
                                 errors=error.errors, status=400)
 
     form = {"amount": amount_raw.strip(), "profile": suggestion.profile.key, "errors": {}}
+    selected = [holding.ticker for holding in suggestion.holdings]
+    profile_comparison = profile_rows(service, amount_raw, current=suggestion)
     return render_template(
         "portfolio.html",
         suggestion=suggestion,
         form=form,
         profiles=service.profiles(),
         retry_amount=f"{suggestion.amount:.2f}",
-        selected=[holding.ticker for holding in suggestion.holdings],
+        selected=selected,
         comparisons=comparison_rows(suggestion),
         comparison_notes=comparison_sentences(suggestion),
-        **analysis_context(service),
+        profile_comparison=profile_comparison,
+        profile_notes=[risk_return_takeaway(profile_comparison),
+                       risk_order_note(profile_comparison)],
+        **analysis_context(service, selected),
     )
 
 
 @bp.get("/methodology")
 def methodology():
     service = get_service()
+    calibration = profile_rows(service, EXAMPLE_AMOUNT)
     return render_template("methodology.html", dataset=service.dataset_info(),
-                           profiles=service.profiles())
+                           profiles=service.profiles(), calibration=calibration,
+                           calibration_notes=[risk_order_note(calibration),
+                                              risk_return_takeaway(calibration)],
+                           example_amount=float(EXAMPLE_AMOUNT))
 
 
 @bp.get("/api/stocks")

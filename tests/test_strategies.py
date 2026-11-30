@@ -19,6 +19,7 @@ from stockfolio.strategies import (
     RiskStrategy,
     get_strategy,
     percentile_ranks,
+    target_relation,
     volatility_level,
 )
 
@@ -35,16 +36,27 @@ RETURN_RANKS = {"DDD": 0, "HHH": 1 / 7, "EEE": 2 / 7, "BBB": 4 / 7, "CCC": 4 / 7
 VOLATILITY_RANKS = {"EEE": 0, "HHH": 1 / 7, "BBB": 2 / 7, "CCC": 3 / 7, "GGG": 4 / 7, "DDD": 5 / 7,
                     "AAA": 6 / 7, "FFF": 1}
 
-# Ties (e.g. Conservative HHH = BBB = -1/14, DDD = FFF = -15/28) go to the lower volatility.
-SCORE_ORDER = {
-    "conservative": ["EEE", "HHH", "BBB", "CCC", "GGG", "AAA", "DDD", "FFF"],
-    "balanced": ["EEE", "BBB", "CCC", "AAA", "HHH", "GGG", "FFF", "DDD"],
-    "growth": ["AAA", "FFF", "BBB", "CCC", "GGG", "EEE", "HHH", "DDD"],
+# score = alpha * return_rank - (1 - alpha) * |volatility_rank - tau|, in sevenths:
+#   Conservative (tau 0, alpha 0.30): EEE 0.6, BBB -0.2, HHH -0.4, CCC -0.9, GGG -1.6,
+#     AAA -2.1, FFF -3.1, DDD -3.5
+#   Balanced (tau 0.5, alpha 0.50): AAA 2.25, CCC = GGG 1.75, BBB = FFF 1.25,
+#     EEE = HHH = DDD -0.75
+#   Growth (tau 1, alpha 0.65): AAA 4.2, FFF 3.9, GGG 1.55, CCC 1.2, BBB 0.85, DDD -0.7,
+#     EEE -1.15, HHH -1.45
+# Ties go to the lower volatility.
+SCORES_IN_SEVENTHS = {
+    "conservative": {"EEE": 0.6, "BBB": -0.2, "HHH": -0.4, "CCC": -0.9, "GGG": -1.6,
+                     "AAA": -2.1, "FFF": -3.1, "DDD": -3.5},
+    "balanced": {"AAA": 2.25, "CCC": 1.75, "GGG": 1.75, "BBB": 1.25, "FFF": 1.25,
+                 "EEE": -0.75, "HHH": -0.75, "DDD": -0.75},
+    "growth": {"AAA": 4.2, "FFF": 3.9, "GGG": 1.55, "CCC": 1.2, "BBB": 0.85, "DDD": -0.7,
+               "EEE": -1.15, "HHH": -1.45},
 }
+SCORE_ORDER = {key: list(scores) for key, scores in SCORES_IN_SEVENTHS.items()}
 SELECTION = {
-    "conservative": ["EEE", "HHH", "BBB", "CCC"],
-    "balanced": ["EEE", "BBB", "CCC", "HHH"],
-    "growth": ["AAA", "FFF", "CCC", "GGG"],
+    "conservative": ["EEE", "BBB", "HHH", "CCC"],
+    "balanced": ["AAA", "CCC", "GGG", "FFF"],
+    "growth": ["AAA", "FFF", "GGG", "CCC"],
 }
 
 FALLBACK_STOCKS = {
@@ -142,6 +154,22 @@ def test_volatility_level_thresholds(rank, level):
     assert volatility_level(rank) == level
 
 
+@pytest.mark.parametrize(
+    "rank, target, relation",
+    [
+        (0.5, 0.5, "exactly at"),
+        (0.42, 0.5, "close to"),
+        (0.7, 0.5, "close to"),
+        (0.1, 0.5, "calmer than"),
+        (0.9, 0.5, "more volatile than"),
+        (0.37, 0.0, "more volatile than"),
+        (0.53, 1.0, "calmer than"),
+    ],
+)
+def test_target_relation(rank, target, relation):
+    assert target_relation(rank, target) == relation
+
+
 class TestProfilesAndRegistry:
     def test_profiles_follow_config(self):
         assert list(PROFILES) == list(config.RISK_PROFILES) == PROFILE_KEYS
@@ -149,13 +177,16 @@ class TestProfilesAndRegistry:
             params = config.RISK_PROFILES[key]
             assert profile.key == key
             assert profile.label == params["label"]
+            assert profile.target_risk == params["target_risk"]
             assert profile.return_appetite == params["return_appetite"]
             assert profile.weighting == params["weighting"]
+            assert type(profile.target_risk) is float and type(profile.return_appetite) is float
             assert profile.weighting_label and profile.summary
             assert 2 <= len(sentences(profile.description)) <= 3
 
-    def test_alphas(self):
-        assert [PROFILES[k].return_appetite for k in PROFILE_KEYS] == [0.25, 0.50, 0.85]
+    def test_targets_and_alphas(self):
+        assert [PROFILES[k].target_risk for k in PROFILE_KEYS] == [0.0, 0.5, 1.0]
+        assert [PROFILES[k].return_appetite for k in PROFILE_KEYS] == [0.30, 0.50, 0.65]
 
     @pytest.mark.parametrize("key", PROFILE_KEYS)
     def test_get_strategy_returns_the_matching_class(self, key):
@@ -186,20 +217,52 @@ class TestScoring:
     @pytest.mark.parametrize("key", PROFILE_KEYS)
     def test_score_formula(self, key, metrics):
         alpha = PROFILES[key].return_appetite
+        tau = PROFILES[key].target_risk
         for stock in get_strategy(key).score(metrics):
             t = stock.metrics.ticker
             assert stock.return_rank == pytest.approx(RETURN_RANKS[t])
             assert stock.volatility_rank == pytest.approx(VOLATILITY_RANKS[t])
-            expected = alpha * RETURN_RANKS[t] - (1 - alpha) * VOLATILITY_RANKS[t]
+            expected = alpha * RETURN_RANKS[t] - (1 - alpha) * abs(VOLATILITY_RANKS[t] - tau)
             assert stock.score == pytest.approx(expected, abs=1e-12)
 
-    def test_hand_computed_scores(self, metrics):
-        by_ticker = {s.metrics.ticker: s.score for s in get_strategy("conservative").score(metrics)}
-        assert by_ticker["EEE"] == pytest.approx(0.25 * 2 / 7)
-        assert by_ticker["FFF"] == pytest.approx(0.25 * 6 / 7 - 0.75)
-        by_ticker = {s.metrics.ticker: s.score for s in get_strategy("growth").score(metrics)}
-        assert by_ticker["AAA"] == pytest.approx(0.85 - 0.15 * 6 / 7)
-        assert by_ticker["DDD"] == pytest.approx(-0.15 * 5 / 7)
+    @pytest.mark.parametrize("key", PROFILE_KEYS)
+    def test_hand_computed_scores(self, key, metrics):
+        by_ticker = {s.metrics.ticker: s.score for s in get_strategy(key).score(metrics)}
+        expected = {t: sevenths / 7 for t, sevenths in SCORES_IN_SEVENTHS[key].items()}
+        assert by_ticker == pytest.approx(expected, abs=1e-12)
+
+    def test_conservative_reduces_to_a_plain_volatility_penalty(self, metrics):
+        for stock in get_strategy("conservative").score(metrics):
+            assert stock.score == pytest.approx(
+                0.30 * stock.return_rank - 0.70 * stock.volatility_rank, abs=1e-12
+            )
+
+    @pytest.mark.parametrize(
+        "key, ticker", [("conservative", "EEE"), ("growth", "FFF")]
+    )
+    def test_volatility_rank_on_target_has_no_penalty(self, key, ticker, metrics):
+        # EEE is the calmest stock (rank 0 = Conservative tau); FFF the most volatile (rank 1).
+        stock = next(s for s in get_strategy(key).score(metrics) if s.metrics.ticker == ticker)
+        assert stock.volatility_rank == PROFILES[key].target_risk
+        assert stock.score == pytest.approx(PROFILES[key].return_appetite * stock.return_rank)
+
+    def test_balanced_middle_stock_has_no_penalty(self):
+        stocks = [make_metrics("LOW", "A", 0.10, 0.10), make_metrics("MID", "B", 0.10, 0.20),
+                  make_metrics("HIGH", "C", 0.10, 0.30)]
+        scored = {s.metrics.ticker: s for s in get_strategy("balanced").score(stocks)}
+        assert scored["MID"].volatility_rank == 0.5
+        assert scored["MID"].score == 0.5 * 0.5
+        assert scored["LOW"].score == scored["HIGH"].score == pytest.approx(0.5 * 0.5 - 0.5 * 0.5)
+        assert [s.metrics.ticker for s in get_strategy("balanced").score(stocks)] == [
+            "MID", "LOW", "HIGH"
+        ]
+
+    def test_targets_pull_profiles_toward_different_risk(self):
+        # Same return everywhere, so only the distance to tau decides the order.
+        stocks = [make_metrics(t, s, 0.10, v) for t, s, v in
+                  [("CALM", "A", 0.10), ("MID", "B", 0.20), ("WILD", "C", 0.30)]]
+        top = {k: get_strategy(k).score(stocks)[0].metrics.ticker for k in PROFILE_KEYS}
+        assert top == {"conservative": "CALM", "balanced": "MID", "growth": "WILD"}
 
     @pytest.mark.parametrize("key", PROFILE_KEYS)
     def test_sorted_best_first_with_documented_tie_breaks(self, key, metrics):
@@ -239,10 +302,10 @@ class TestSelection:
     def test_skips_a_higher_scoring_stock_from_a_taken_sector(self, metrics):
         _, scored, selected, _ = pipeline("balanced", metrics)
         tickers = [s.metrics.ticker for s in selected]
-        assert "AAA" not in tickers and "BBB" in tickers
-        aaa = next(s for s in scored if s.metrics.ticker == "AAA")
-        hhh = next(s for s in scored if s.metrics.ticker == "HHH")
-        assert aaa.score_rank < hhh.score_rank
+        assert "BBB" not in tickers and "AAA" in tickers
+        bbb = next(s for s in scored if s.metrics.ticker == "BBB")
+        fff = next(s for s in scored if s.metrics.ticker == "FFF")
+        assert bbb.score_rank < fff.score_rank
 
     def test_falls_back_to_non_positive_returns_when_too_few_sectors(self):
         metrics = analyze_universe(FakeRepository(stocks=FALLBACK_STOCKS))
@@ -342,12 +405,14 @@ class TestWeights:
         assert weights == {"EEE": 0.4, "HHH": 0.3213, "BBB": 0.146, "CCC": 0.1327}
 
     def test_balanced_weights_hand_checked(self, metrics, manual_vols):
+        # Raw (r + 1%) / vol: AAA 0.40, CCC 0.27, GGG 0.14, FFF 0.09 -> AAA (44.9%) is capped.
         _, _, _, weights = pipeline("balanced", metrics)
-        assert weights["EEE"] == 0.4
-        returns = {"BBB": 0.10, "CCC": 0.10, "HHH": 0.04}
+        assert weights["AAA"] == 0.4
+        returns = {"CCC": 0.10, "GGG": 0.10, "FFF": 0.20}
         ratio = {t: (r + 0.01) / manual_vols[t] for t, r in returns.items()}
         for ticker, value in ratio.items():
             assert weights[ticker] == pytest.approx(0.6 * value / sum(ratio.values()), abs=1e-4)
+        assert weights == {"AAA": 0.4, "CCC": 0.3232, "GGG": 0.1703, "FFF": 0.1065}
 
     def test_growth_weights_hand_checked(self, metrics):
         # Raw 0.51, 0.21, 0.11, 0.11: AAA is capped at 40% and the other 60% split 21:11:11.
@@ -415,6 +480,22 @@ class TestExplanations:
             assert f"{m.historical_return:+.1%}" in text
             assert f"{m.volatility:.1%}" in text
             assert volatility_level(stock.volatility_rank) in text
+            tau = PROFILES[key].target_risk
+            assert f"volatility rank of {stock.volatility_rank:.2f}" in text
+            relation = target_relation(stock.volatility_rank, tau)
+            assert f"{relation} the {PROFILES[key].label} risk target of {tau:.2f}" in text
+
+    def test_holding_explanation_relates_risk_to_the_target(self, metrics):
+        strategy, _, selected, weights = pipeline("conservative", metrics)
+        eee = selected[0]
+        assert "volatility rank of 0.00, exactly at the Conservative risk target of 0.00" in (
+            strategy.explain_holding(eee, weights["EEE"], 8)
+        )
+        strategy, scored, _, _ = pipeline("balanced", metrics)
+        ccc = next(s for s in scored if s.metrics.ticker == "CCC")
+        assert "volatility rank of 0.43, close to the Balanced risk target of 0.50" in (
+            strategy.explain_holding(ccc, 0.3232, 8)
+        )
 
     def test_holding_explanation_mentions_the_cap_and_floor(self, metrics):
         strategy, _, selected, weights = pipeline("conservative", metrics)
@@ -422,35 +503,63 @@ class TestExplanations:
         assert weights["EEE"] == config.MAX_WEIGHT
         assert "the most any one stock may hold" in strategy.explain_holding(eee, 0.4, 8)
         assert "the least any holding may receive" in strategy.explain_holding(eee, 0.1, 8)
-        assert "most" not in strategy.explain_holding(eee, 0.25, 8).split("receives")[1]
+        unbounded = strategy.explain_holding(eee, 0.25, 8)
+        assert "may hold" not in unbounded and "may receive" not in unbounded
 
     def test_holding_explanation_describes_the_weighting_rule(self, metrics):
-        for key, phrase in [("conservative", "calmer"), ("balanced", "per unit of volatility"),
-                            ("growth", "stronger performers")]:
+        for key, phrase in [("conservative", "calmest picks get the most money"),
+                            ("balanced", "per unit of volatility"),
+                            ("growth", "strongest performers get the most money")]:
             strategy, _, selected, weights = pipeline(key, metrics)
             stock = selected[1]
             assert phrase in strategy.explain_holding(stock, weights[stock.metrics.ticker], 8)
 
-    @pytest.mark.parametrize("key", PROFILE_KEYS)
-    def test_profile_explanation(self, key):
+    @pytest.mark.parametrize(
+        "key, target_words, effect",
+        [
+            ("conservative", "the calmest stocks",
+             "staying close to the risk target counts about 2.3 times as much as past return"),
+            ("balanced", "middle-of-the-pack volatility",
+             "past return and staying close to the risk target count equally"),
+            ("growth", "the most dynamic, higher-volatility stocks",
+             "past return counts about 1.9 times as much as staying close to the risk target"),
+        ],
+    )
+    def test_profile_explanation(self, key, target_words, effect):
         strategy = get_strategy(key)
         text = strategy.explain_profile()
         alpha = strategy.profile.return_appetite
+        tau = strategy.profile.target_risk
         assert 3 <= len(text) <= 4
+        assert all(len(sentences(s)) == 1 for s in text)
         joined = " ".join(text)
-        assert strategy.profile.label in joined
-        assert f"{alpha:.2f}" in joined and f"{1 - alpha:.2f}" in joined
+        assert text[0].startswith(f"{strategy.profile.label} is for beginners")
+        assert target_words in text[0] and f"a risk target of {tau:.2f}" in text[0]
+        assert (
+            f"{alpha:.2f} × return rank − {1 - alpha:.2f} × distance between the stock's "
+            f"volatility rank and {tau:.2f}"
+        ) in joined
+        assert effect in joined
         assert strategy.profile.weighting_label.lower() in joined
         assert "at most one from each sector" in joined
         assert "10%" in joined and "40%" in joined
+        assert "on this dataset, the three profiles come out ordered by risk" in joined
+
+    def test_balanced_formula_reads_as_documented(self):
+        assert (
+            "score is 0.50 × return rank − 0.50 × distance between the stock's volatility rank "
+            "and 0.50"
+        ) in get_strategy("balanced").explain_profile()[1]
 
     def test_selection_explanation_names_the_top_skipped_stock(self, metrics):
         strategy, scored, _, _ = pipeline("balanced", metrics)
         text = " ".join(strategy.explain_selection(scored))
         assert "All 8 stocks" in text and "7 of them had a positive return" in text
         assert "no zero- or negative-return stock was needed" in text
-        assert "AAA (#4)" in text and "BBB already represents Technology" in text
-        assert "Utilities (EEE), Technology (BBB), Healthcare (CCC) and Consumer Defensive (HHH)" in text
+        assert "BBB (#4)" in text and "AAA already represents Technology" in text
+        assert (
+            "Technology (AAA), Healthcare (CCC), Financial Services (GGG) and Energy (FFF)" in text
+        )
 
     def test_selection_explanation_without_skips(self, metrics):
         strategy, scored, _, _ = pipeline("conservative", metrics)

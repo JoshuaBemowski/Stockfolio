@@ -2,8 +2,12 @@
 
 Every profile shares the same pipeline, implemented once in `RiskStrategy`:
 score all stocks -> select four across sectors -> weight them -> explain the result.
-The concrete strategies differ only in their RiskProfile (return appetite) and in how
-`raw_weights` shares the money among the four selected stocks.
+The score rewards past return and penalizes distance from the profile's risk target:
+
+    score = alpha * return_rank - (1 - alpha) * |volatility_rank - tau|
+
+The concrete strategies differ only in their RiskProfile (target risk tau and return
+appetite alpha) and in how `raw_weights` shares the money among the four selected stocks.
 """
 
 from __future__ import annotations
@@ -22,34 +26,37 @@ from stockfolio.validation import parse_profile
 _PROFILE_COPY: dict[str, dict[str, str]] = {
     "conservative": {
         "weighting_label": "Inverse-volatility",
-        "summary": "Protect what you have: favors steady, low-volatility stocks.",
+        "summary": "Protect what you have: favors the calmest, low-volatility stocks.",
         "description": (
-            "Puts stability first. Stocks are scored mostly on how calmly their price moved, "
-            "and the calmest picks receive the most money. Expect smaller swings and usually "
-            "lower returns."
+            "Aims for the calmest stocks in the universe while still rewarding a positive past "
+            "return. The calmest picks receive the most money. Expect smaller swings and "
+            "usually lower returns."
         ),
     },
     "balanced": {
         "weighting_label": "Return per unit of risk",
         "summary": (
-            "Seek steady growth with moderate swings: rewards return earned per unit of risk."
+            "Seek steady growth with moderate swings: middle-of-the-pack volatility with solid "
+            "returns."
         ),
         "description": (
-            "Gives past return and price stability equal say in the score. Money goes to the "
-            "stocks that earned the most return for each unit of volatility. A middle path "
-            "between protecting money and chasing growth."
+            "Aims for stocks with middle-of-the-pack volatility and gives past return an equal "
+            "say. Money goes to the stocks that earned the most return for each unit of "
+            "volatility. A middle path between protecting money and chasing growth."
         ),
     },
     "growth": {
         "weighting_label": "Return-weighted (momentum)",
         "summary": (
-            "Aim for higher returns and accept bigger swings: favors the strongest past "
-            "performers."
+            "Aim for higher returns and accept bigger swings: past return counts most, and "
+            "more volatile stocks are welcome."
         ),
         "description": (
-            "Puts past performance first and accepts bigger price swings. The strongest "
-            "performers score highest and receive the most money. Higher potential reward "
-            "comes with deeper possible drops."
+            "Leans toward more dynamic, higher-volatility stocks, but past return counts most, "
+            "so a calm stock with an outstanding return can still make the cut, while volatile "
+            "stocks that lost money are passed over. The strongest past performers receive the "
+            "most money. Higher potential reward comes with bigger swings and deeper possible "
+            "drops."
         ),
     },
 }
@@ -58,6 +65,7 @@ PROFILES: dict[str, RiskProfile] = {
     key: RiskProfile(
         key=key,
         label=params["label"],
+        target_risk=float(params["target_risk"]),
         return_appetite=float(params["return_appetite"]),
         weighting=params["weighting"],
         **_PROFILE_COPY[key],
@@ -65,7 +73,7 @@ PROFILES: dict[str, RiskProfile] = {
     for key, params in config.RISK_PROFILES.items()
 }
 
-# Mathematically equal scores can differ in the last bits of a float (0.25*a - 0.75*b),
+# Mathematically equal scores can differ in the last bits of a float (0.3*a - 0.7*b),
 # so scores are compared at this precision when ordering, letting the documented
 # tie-breakers (lower volatility, then ticker) decide real ties.
 _SCORE_PLACES = 12
@@ -96,6 +104,16 @@ def volatility_level(volatility_rank: float) -> str:
     if volatility_rank < 2 / 3:
         return "moderate"
     return "high"
+
+
+def target_relation(volatility_rank: float, target_risk: float) -> str:
+    """How a volatility rank sits against a risk target, e.g. "close to" or "calmer than"."""
+    distance = abs(volatility_rank - target_risk)
+    if distance < 1e-9:
+        return "exactly at"
+    if distance <= 0.2:
+        return "close to"
+    return "calmer than" if volatility_rank < target_risk else "more volatile than"
 
 
 def _pct(value: float) -> str:
@@ -178,7 +196,9 @@ class RiskStrategy(ABC):
     """Shared scoring, selection, weighting and explanation logic for every risk profile."""
 
     key: ClassVar[str]
-    meaning: ClassVar[str]
+    audience: ClassVar[str]
+    target_words: ClassVar[str]
+    outlook: ClassVar[str]
     weighting_rule: ClassVar[str]
     weight_reason: ClassVar[str]
 
@@ -186,17 +206,21 @@ class RiskStrategy(ABC):
         self.profile: RiskProfile = PROFILES[self.key]
 
     def score(self, metrics: list[StockMetrics]) -> list[ScoredStock]:
-        """Score every stock: alpha * return_rank - (1 - alpha) * volatility_rank, best first.
+        """Score every stock, best first:
 
-        Ties are broken by lower volatility, then by ticker.
+            alpha * return_rank - (1 - alpha) * |volatility_rank - tau|
+
+        Ranks are percentile ranks over `metrics`; tau is the profile's target risk and alpha
+        its return appetite. Ties are broken by lower volatility, then by ticker.
         """
         if not metrics:
             return []
         alpha = self.profile.return_appetite
+        tau = self.profile.target_risk
         return_ranks = percentile_ranks([m.historical_return for m in metrics])
         volatility_ranks = percentile_ranks([m.volatility for m in metrics])
         rows = [
-            (m, rr, vr, alpha * rr - (1 - alpha) * vr)
+            (m, rr, vr, alpha * rr - (1 - alpha) * abs(vr - tau))
             for m, rr, vr in zip(metrics, return_ranks, volatility_ranks)
         ]
         rows.sort(key=lambda row: (-round(row[3], _SCORE_PLACES), row[0].volatility, row[0].ticker))
@@ -237,13 +261,17 @@ class RiskStrategy(ABC):
         *,
         second_in_sector: bool = False,
     ) -> str:
-        """Two or three sentences on why this stock was picked and why it gets this weight."""
+        """Three sentences: score rank, return and risk versus the target; the sector it adds;
+        why it gets this weight."""
         m = stock.metrics
+        label = self.profile.label
+        tau = self.profile.target_risk
         ranking = (
-            f"{m.ticker} ranks #{stock.score_rank} of {universe_size} on the {self.profile.label} "
-            f"score: it returned {_signed_pct(m.historical_return)} over the period with "
-            f"{volatility_level(stock.volatility_rank)} volatility ({_pct(m.volatility)}) "
-            "compared with the other stocks."
+            f"{m.ticker} ranks #{stock.score_rank} of {universe_size} on the {label} score: it "
+            f"returned {_signed_pct(m.historical_return)} over the period, and its "
+            f"{volatility_level(stock.volatility_rank)} volatility of {_pct(m.volatility)} gives "
+            f"it a volatility rank of {stock.volatility_rank:.2f}, "
+            f"{target_relation(stock.volatility_rank, tau)} the {label} risk target of {tau:.2f}."
         )
         if second_in_sector:
             sector = (
@@ -270,20 +298,33 @@ class RiskStrategy(ABC):
         return " ".join((ranking, sector, sizing))
 
     def explain_profile(self) -> list[str]:
-        """Four sentences: what the profile means, its alpha, weighting rule and sector rule."""
+        """Four sentences: what the profile means and its risk target, the score formula and
+        what alpha does, the weighting rule, and the sector rule."""
+        label = self.profile.label
         alpha = self.profile.return_appetite
+        tau = self.profile.target_risk
         if alpha < 0.5:
-            effect = f"low volatility counts {_times((1 - alpha) / alpha)} as much as high return"
+            effect = (
+                f"staying close to the risk target counts {_times((1 - alpha) / alpha)} as "
+                "much as past return"
+            )
         elif alpha > 0.5:
-            ratio = _times(alpha / (1 - alpha))
-            effect = f"high past return counts {ratio} as much as low volatility"
+            effect = (
+                f"past return counts {_times(alpha / (1 - alpha))} as much as staying close "
+                "to the risk target"
+            )
         else:
-            effect = "past return and low volatility count equally"
+            effect = "past return and staying close to the risk target count equally"
         return [
-            self.meaning,
             (
-                f"Its return appetite (alpha) is {alpha:.2f}, so each stock's score is "
-                f"{alpha:.2f} × return rank − {1 - alpha:.2f} × volatility rank: {effect}."
+                f"{label} is for beginners who {self.audience}: it aims for {self.target_words} "
+                f"(a risk target of {tau:.2f} on a scale where 0 is the calmest stock and 1 the "
+                f"most volatile){self.outlook}."
+            ),
+            (
+                f"Each stock's score is {alpha:.2f} × return rank − {1 - alpha:.2f} × distance "
+                f"between the stock's volatility rank and {tau:.2f}; with a return appetite "
+                f"(alpha) of {alpha:.2f}, {effect}."
             ),
             (
                 f"Money is split with the {self.profile.weighting_label.lower()} rule: "
@@ -293,7 +334,8 @@ class RiskStrategy(ABC):
             (
                 f"For diversification the portfolio holds {_number_word(config.PORTFOLIO_SIZE)} "
                 f"stocks and takes at most {_number_word(config.MAX_PER_SECTOR)} from each "
-                "sector, so no single sector dominates."
+                "sector; the risk targets and return appetites were calibrated so that, on this "
+                "dataset, the three profiles come out ordered by risk."
             ),
         ]
 
@@ -377,19 +419,18 @@ def _floored_return(stock: ScoredStock) -> float:
 
 
 class ConservativeStrategy(RiskStrategy):
-    """Low-volatility tilt; inverse-volatility weights."""
+    """Targets the calmest stocks (tau = 0); inverse-volatility weights."""
 
     key = "conservative"
-    meaning = (
-        "Conservative is for beginners who mainly want to protect their money: it prefers stocks "
-        "whose prices moved calmly, accepting lower returns in exchange for smaller swings."
-    )
+    audience = "mainly want to protect their money"
+    target_words = "the calmest stocks"
+    outlook = ", accepting lower returns in exchange for smaller swings"
     weighting_rule = (
-        "each stock's raw weight is 1 ÷ its volatility, so calmer stocks get more money"
+        "each stock's raw weight is 1 ÷ its volatility, so the calmest picks get the most money"
     )
     weight_reason = (
-        "Conservative weighting sizes each holding by 1 ÷ volatility, so calmer stocks get more "
-        "money"
+        "Conservative weighting sizes each holding by 1 ÷ volatility, so the calmest picks get "
+        "the most money"
     )
 
     def raw_weights(self, selected: list[ScoredStock]) -> dict[str, float]:
@@ -397,13 +438,12 @@ class ConservativeStrategy(RiskStrategy):
 
 
 class BalancedStrategy(RiskStrategy):
-    """Equal say for return and volatility; return-per-risk weights."""
+    """Targets middle-of-the-pack volatility (tau = 0.5); return-per-risk weights."""
 
     key = "balanced"
-    meaning = (
-        "Balanced is for beginners who want growth without big surprises: it looks for stocks "
-        "that earned a good return without wild price swings."
-    )
+    audience = "want steady growth without big surprises"
+    target_words = "middle-of-the-pack volatility"
+    outlook = " together with solid past returns"
     weighting_rule = (
         f"each stock's raw weight is (its return, floored at 0, + {config.RETURN_FLOOR:.0%}) ÷ "
         "its volatility, so money follows return earned per unit of risk"
@@ -417,20 +457,19 @@ class BalancedStrategy(RiskStrategy):
 
 
 class GrowthStrategy(RiskStrategy):
-    """High-return tilt; momentum (return-proportional) weights."""
+    """Targets the most dynamic stocks (tau = 1) among strong performers; momentum weights."""
 
     key = "growth"
-    meaning = (
-        "Growth is for beginners who can accept bigger ups and downs in pursuit of higher returns: "
-        "it favors the stocks that performed best over the period."
-    )
+    audience = "can accept bigger ups and downs in pursuit of higher returns"
+    target_words = "the most dynamic, higher-volatility stocks"
+    outlook = ", while preferring stocks with strong positive returns"
     weighting_rule = (
         f"each stock's raw weight is its return, floored at 0, + {config.RETURN_FLOOR:.0%}, so "
         "money follows past performance"
     )
     weight_reason = (
-        "Growth weighting sizes each holding by its past return, so stronger performers get more "
-        "money"
+        "Growth weighting sizes each holding by its past return, so the strongest performers "
+        "get the most money"
     )
 
     def raw_weights(self, selected: list[ScoredStock]) -> dict[str, float]:

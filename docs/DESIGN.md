@@ -101,7 +101,11 @@ def get_strategy(profile_key: str) -> RiskStrategy    # factory / registry; rais
 #### Scoring (all profiles)
 
 1. Over the full analyzed universe (20 stocks), compute percentile ranks in [0, 1]: `rank_pct = (rank - 1) / (n - 1)` where rank 1 is the lowest value and ties take the average rank. `return_rank` ranks historical return (higher return, higher rank). `volatility_rank` ranks annualized volatility (higher volatility, higher rank).
-2. `score = alpha * return_rank - (1 - alpha) * volatility_rank`, where alpha is the profile's `return_appetite` (Conservative 0.25, Balanced 0.50, Growth 0.85).
+2. `score = alpha * return_rank - (1 - alpha) * |volatility_rank - tau|`.
+   - tau is the profile's `target_risk`: the volatility rank the investor is comfortable with. Conservative 0.0 (the calmest stocks), Balanced 0.5 (middle of the pack), Growth 1.0 (the most dynamic stocks).
+   - alpha is the profile's `return_appetite`: how much past return counts against distance from the target risk. Conservative 0.30, Balanced 0.50, Growth 0.65.
+   - For Conservative (tau = 0) this reduces to `alpha * return_rank - (1 - alpha) * volatility_rank`.
+   - Rationale: in the one-year window, several high-volatility stocks lost money while calm stocks gained, so a score that only penalizes volatility gives every profile nearly the same stocks, and Growth can end up calmer than Conservative. Matching each stock's risk to the profile's risk target keeps the profiles distinct and ordered by risk, while the return term and the eligibility rule stop Growth from buying losers just because they are volatile. alpha and tau were calibrated on this dataset so that estimated portfolio volatility rises from Conservative to Balanced to Growth.
 3. `eligible = historical_return > 0`.
 4. Sort by score descending; ties broken by lower volatility, then ticker alphabetically. `score_rank` is the 1-based position in that order.
 
@@ -125,7 +129,7 @@ Result: 4 stocks, normally 4 different sectors, never fewer than 3.
 Then for every profile:
 
 1. Normalize raw weights to sum to 1.
-2. Bound to [`MIN_WEIGHT`, `MAX_WEIGHT`] = [10%, 40%] by iterative capping: set any weight above the max to the max and any below the min to the min, spread the leftover over the uncapped weights in proportion to their current size, repeat until nothing moves.
+2. Bound to [`MIN_WEIGHT`, `MAX_WEIGHT`] = [10%, 40%] by iterative capping: in each pass, fix the side (cap or floor) with the larger violation, pin those weights at the bound, and rescale the remaining free weights proportionally to their raw values so the total stays 1; repeat until nothing violates a bound. The result is the unique bounded split in which unpinned weights stay proportional to their raw weights.
 3. Round to `WEIGHT_DECIMALS` (4) decimal places with the largest-remainder method so the rounded weights sum to exactly 1.0000.
 
 The bounding and rounding helpers live in `portfolio.py` (`bound_weights`, `round_weights`) and the strategy calls them.

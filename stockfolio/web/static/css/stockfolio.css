@@ -605,24 +605,43 @@ dd {
   box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 10px var(--accent);
 }
 .profile-option__summary { color: var(--text-2); font-size: 0.92rem; line-height: 1.5; }
-.profile-option__meter {
-  display: block;
-  height: 6px;
+.risk-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-top: 6px;
-  border-radius: 999px;
-  background: var(--track);
-  overflow: hidden;
 }
-.profile-option__meter span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #818cf8, var(--accent));
+.risk-target__track {
+  position: relative;
+  flex: none;
+  width: 84px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6ee7b7 0%, #fcd34d 50%, #fb923c 100%);
+}
+.risk-target__marker {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+  transform: translate(-50%, -50%);
+}
+.risk-target__text { color: var(--text-2); font-size: 0.85rem; font-weight: 600; line-height: 1.35; }
+.profile-option__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 4px;
 }
 .profile-option__focus { color: var(--muted); font-size: 0.8rem; }
 .profile-option__weighting {
   justify-self: start;
-  margin-top: 4px;
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--surface-3);
@@ -770,7 +789,8 @@ dd {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
-.table-scroll:focus-visible { outline-offset: -3px; }
+.table-scroll:focus-visible,
+.chart-scroll:focus-visible { outline-offset: -3px; }
 .card:not(.card--flush) > .table-scroll { margin: 0 -28px -28px; width: calc(100% + 56px); border-top: 1px solid var(--border-soft); }
 .card:not(.card--flush) > .table-scroll:not(:last-child) { margin-bottom: 0; }
 
@@ -1116,6 +1136,81 @@ th[aria-sort="descending"] .sort-button::after { opacity: 1; }
 .bar--neutral { background: #94a3b8; }
 .compare-row--suggested .bar--positive { background: linear-gradient(90deg, #818cf8, var(--accent)); }
 
+.bar--risk { background: linear-gradient(90deg, #fcd34d, #f97316); }
+
+.data-table--profiles th[scope="row"] { white-space: normal; min-width: 200px; }
+.profile-compare-row__name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 700; color: var(--text); }
+.profile-compare-row__name .tag { margin-left: 0; }
+.profile-compare-row__target { display: block; margin-top: 2px; color: var(--muted); font-size: 0.82rem; font-weight: 500; line-height: 1.4; }
+.data-table--profiles tr.is-current { background: var(--accent-softer); }
+.data-table--profiles tr.is-current th { box-shadow: inset 4px 0 0 var(--accent); }
+.data-table--profiles .col-vol { min-width: 190px; }
+.ticker-list { display: flex; gap: 4px; }
+.ticker-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.mini-bar { display: flex; align-items: center; gap: 10px; }
+.mini-bar .bar-track { height: 8px; min-width: 80px; }
+.mini-bar .num { min-width: 56px; text-align: right; font-weight: 650; }
+
+.chart-card { margin-bottom: 24px; }
+.results .chart-card { margin-bottom: 0; }
+.chart-figure { margin: 0; }
+.chart-hint { display: none; margin: 0 0 6px; color: var(--muted); font-size: 0.8rem; }
+.chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.chart {
+  display: block;
+  width: 100%;
+  max-width: 940px;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.chart__grid line { stroke: #e8ecf2; stroke-width: 1; }
+.chart__zero { stroke: #64748b; stroke-width: 1.4; stroke-dasharray: 5 4; }
+.chart__axis text { fill: var(--muted); font-size: 12px; }
+.chart__axis text.is-zero { fill: var(--text); font-weight: 700; }
+.chart__axis .chart__axis-title { fill: var(--text-2); font-size: 12.5px; font-weight: 650; }
+.pt__dot { fill: var(--pt, #94a3b8); stroke: #fff; stroke-width: 1.5; }
+.pt__ring { fill: none; stroke: var(--text); stroke-width: 2; }
+.pt__label {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
+.chart--has-selection .pt:not(.is-selected) { opacity: 0.32; }
+.chart--has-selection .pt:not(.is-selected) .pt__label { font-weight: 600; }
+.pt.is-selected .pt__label { font-size: 13px; font-weight: 800; }
+.chart-caption { margin-top: 14px; color: var(--muted); font-size: 0.9rem; }
+.chart-caption p { max-width: 90ch; margin-bottom: 10px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--text-2); font-size: 0.85rem; }
+.chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pt, #94a3b8); }
+.chart-legend__dot--selected { width: 14px; height: 14px; background: #fff; border: 2px solid var(--text); }
+
+.sector-color--technology { --pt: #4338ca; }
+.sector-color--communication-services { --pt: #db2777; }
+.sector-color--consumer-cyclical { --pt: #ea580c; }
+.sector-color--consumer-defensive { --pt: #16a34a; }
+.sector-color--healthcare { --pt: #0284c7; }
+.sector-color--financial-services { --pt: #b45cf6; }
+.sector-color--energy { --pt: #ca8a04; }
+.sector-color--utilities { --pt: #0d9488; }
+.sector-color--industrials { --pt: #64748b; }
+.sector-color--basic-materials { --pt: #65a30d; }
+.sector-color--real-estate { --pt: #e11d48; }
+
 .scenario__grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -1222,7 +1317,19 @@ th[aria-sort="descending"] .sort-button::after { opacity: 1; }
 .prose .table-scroll { margin: 4px 0 18px; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .prose .data-table th:first-child,
 .prose .data-table td:first-child { padding-left: 18px; }
-.prose .data-table td { white-space: normal; }
+.prose .data-table td,
+.prose .data-table th[scope="row"] { white-space: normal; }
+.prose .data-table th[scope="row"] { min-width: 210px; }
+.prose .data-table--profiles th[scope="row"] { min-width: 170px; }
+.prose .data-table--profiles td.num,
+.prose .data-table--profiles .col-vol { white-space: nowrap; }
+.prose .data-table--profiles .col-vol { min-width: 150px; }
+.prose .data-table--profiles .mini-bar .bar-track { min-width: 56px; }
+.prose .data-table--profiles thead th { white-space: normal; vertical-align: bottom; }
+.prose .data-table--profiles thead th.num { min-width: 104px; }
+.prose .ticker-list { flex-wrap: wrap; width: 116px; }
+.profile-label { display: block; font-weight: 700; color: var(--text); }
+.profile-summary { display: block; max-width: 34ch; color: var(--muted); font-size: 0.84rem; font-weight: 500; line-height: 1.45; }
 .prose .data-table caption { padding: 12px 18px; }
 
 .formula {
@@ -1321,6 +1428,23 @@ th[aria-sort="descending"] .sort-button::after { opacity: 1; }
   .data-table td { padding-top: 10px; padding-bottom: 10px; }
   .holding-reason__text,
   .caption-text { left: 18px; }
+  .data-table--profiles th[scope="row"],
+  .prose .data-table--profiles th[scope="row"] {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 132px;
+    max-width: 150px;
+    background: var(--surface);
+    box-shadow: inset -1px 0 0 var(--border-soft);
+  }
+  .data-table--profiles tr.is-current th { background: var(--accent-softer); box-shadow: inset 4px 0 0 var(--accent), inset -1px 0 0 var(--border-soft); }
+  .data-table--profiles .ticker-list,
+  .prose .data-table--profiles .ticker-list { flex-wrap: wrap; width: 120px; }
+  .chart { min-width: 580px; }
+  .chart-hint { display: block; }
+  .chart-scroll { margin: 0 -18px; padding: 0 8px; }
+  .chart-legend { font-size: 0.8rem; gap: 4px 12px; }
   .data-table--compact { font-size: 0.85rem; }
   .data-table--compact th,
   .data-table--compact td { padding: 10px 8px; }

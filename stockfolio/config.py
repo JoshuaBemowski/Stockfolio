@@ -46,15 +46,29 @@ MIN_AMOUNT = 1.00
 MAX_AMOUNT = 100_000_000.00
 
 # Risk profile parameters.
-#   return_appetite (alpha): score = alpha * return_rank - (1 - alpha) * volatility_rank
+#   target_risk (tau): the volatility percentile rank the profile is comfortable with
+#     (0 = calmest stock in the universe, 0.5 = middle of the pack, 1 = most volatile).
+#   return_appetite (alpha): how much past return counts versus closeness to the target risk.
+#     score = alpha * return_rank - (1 - alpha) * |volatility_rank - target_risk|
 #   weighting: how the four selected stocks share the money
 #     inverse_volatility -> raw weight = 1 / volatility
 #     return_per_risk    -> raw weight = (max(return, 0) + RETURN_FLOOR) / volatility
 #     return             -> raw weight = max(return, 0) + RETURN_FLOOR
+# Calibration: alpha and tau were checked against the dataset so that the three profiles
+# produce portfolios ordered by risk (Conservative < Balanced < Growth volatility).
 RISK_PROFILES = {
-    "conservative": {"label": "Conservative", "return_appetite": 0.25, "weighting": "inverse_volatility"},
-    "balanced": {"label": "Balanced", "return_appetite": 0.50, "weighting": "return_per_risk"},
-    "growth": {"label": "Growth", "return_appetite": 0.85, "weighting": "return"},
+    "conservative": {
+        "label": "Conservative", "target_risk": 0.0, "return_appetite": 0.30,
+        "weighting": "inverse_volatility",
+    },
+    "balanced": {
+        "label": "Balanced", "target_risk": 0.5, "return_appetite": 0.50,
+        "weighting": "return_per_risk",
+    },
+    "growth": {
+        "label": "Growth", "target_risk": 1.0, "return_appetite": 0.65,
+        "weighting": "return",
+    },
 }
 
 DATA_SOURCE_NAME = "Yahoo Finance via the yfinance Python library"

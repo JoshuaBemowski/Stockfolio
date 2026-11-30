@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import portfolio_form, analysis_table, sector_chips %}
+{% from "_macros.html" import portfolio_form, analysis_table, sector_chips, scatter_chart %}
 
 {% block title %}{% if form.errors %}Error: {% endif %}Stockfolio — Suggest a starter portfolio{% endblock %}
 
@@ -47,7 +47,7 @@
         <span class="step__number" aria-hidden="true">2</span>
         <div>
           <h3 class="step__title">Score by your risk profile</h3>
-          <p>Each profile balances “higher past return” against “smaller price swings” differently.</p>
+          <p>Each profile has a target risk level. Stocks score well when their price swings are close to that target and their past return is high.</p>
         </div>
       </li>
       <li class="step">
@@ -74,6 +74,16 @@
         </p>
       </div>
     </header>
+    <section class="card chart-card" aria-labelledby="chart-title">
+      <header class="card__header">
+        <div>
+          <h3 class="card__title" id="chart-title">Risk vs. return</h3>
+          <p class="card__subtitle">Did the stocks with bigger price swings also earn more over this period? Each dot is one stock.</p>
+        </div>
+      </header>
+      {{ scatter_chart(chart, 'risk-return') }}
+    </section>
+
     <div class="card card--flush">
       <div class="card__section">
         <h3 class="subheading">Stocks per sector</h3>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import portfolio_form, analysis_table, sector_badge, signed_pct, signed_dollars, sector_chips %}
+{% from "_macros.html" import portfolio_form, analysis_table, sector_badge, signed_pct, signed_dollars, sector_chips, scatter_chart, profile_comparison_table %}
 
 {% set s = suggestion %}
 {% set profile = s.profile %}
@@ -161,7 +161,7 @@
     <header class="card__header">
       <div>
         <h2 class="card__title" id="profile-title">How your risk profile shaped this portfolio</h2>
-        <p class="card__subtitle">{{ profile.label }} · {{ profile.weighting_label }}</p>
+        <p class="card__subtitle">{{ profile.label }} · targets {{ profile.target_risk|risk_target }} (τ = {{ '%.2f'|format(profile.target_risk) }}) · return appetite α = {{ '%.2f'|format(profile.return_appetite) }} · {{ profile.weighting_label }} weighting</p>
       </div>
     </header>
     <div class="explain">
@@ -178,6 +178,31 @@
         <p>{{ paragraph }}</p>
         {% endfor %}
       </div>
+    </div>
+  </section>
+
+  <section class="card chart-card" aria-labelledby="chart-title">
+    <header class="card__header">
+      <div>
+        <h2 class="card__title" id="chart-title">Where your picks sit on risk vs. return</h2>
+        <p class="card__subtitle">All {{ stocks|length }} stocks the engine considered; your {{ plural(selected|length, 'pick') }} are outlined.</p>
+      </div>
+    </header>
+    {{ scatter_chart(chart, 'risk-return') }}
+  </section>
+
+  <section class="card" aria-labelledby="profiles-title">
+    <header class="card__header">
+      <div>
+        <h2 class="card__title" id="profiles-title">Compare the three profiles</h2>
+        <p class="card__subtitle">The same {{ s.amount|money }} over the same period, run through each risk profile. Past results only.</p>
+      </div>
+    </header>
+    {{ profile_comparison_table(profile_comparison, 'profile-compare', 'Suggested portfolios for ' ~ (s.amount|money) ~ ' under each risk profile', current_key=profile.key, link_amount=retry_amount) }}
+    <div class="callout">
+      {% for note in profile_notes %}
+      <p>{{ note }}</p>
+      {% endfor %}
     </div>
   </section>
 

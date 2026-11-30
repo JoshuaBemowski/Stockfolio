@@ -166,8 +166,8 @@ def test_growth_suggestion_hand_checked(fake_service):
     assert [(h.ticker, h.weight, h.amount, h.estimated_value) for h in result.holdings] == [
         ("AAA", 0.4, 4000.0, 6000.0),
         ("FFF", 0.293, 2930.0, 3516.0),
-        ("CCC", 0.1535, 1535.0, 1688.5),
         ("GGG", 0.1535, 1535.0, 1688.5),
+        ("CCC", 0.1535, 1535.0, 1688.5),
     ]
     assert result.portfolio_return == pytest.approx(0.4 * 0.5 + 0.293 * 0.2 + 2 * 0.1535 * 0.1)
     assert (result.final_value, result.gain) == (12_893.0, 2_893.0)
@@ -305,10 +305,50 @@ def test_real_snapshot_suggestions_are_valid(real_service, profile):
     json.dumps(result.to_dict())
 
 
-def test_real_snapshot_profiles_behave_as_described(real_service):
-    # The strategies tilt on each stock's own volatility; portfolio volatility also depends on
-    # correlations, which the documented scoring does not use, so only the tilt is asserted.
-    conservative = real_service.suggest("10000", "conservative")
-    growth = real_service.suggest("10000", "growth")
-    assert conservative.weighted_avg_volatility < growth.weighted_avg_volatility
-    assert conservative.portfolio_return < growth.portfolio_return
+# Regression tests on the committed snapshot: the calibrated risk targets must keep the three
+# profiles distinct and ordered by risk on this dataset.
+REAL_PICKS = {
+    "conservative": {"KO", "DUK", "JNJ", "CVX"},
+    "balanced": {"XOM", "AAPL", "WMT", "JNJ"},
+    "growth": {"XOM", "LLY", "KO", "AAPL"},
+}
+
+
+@pytest.fixture
+def real_suggestions(real_service) -> dict[str, PortfolioSuggestion]:
+    return {key: real_service.suggest("10000", key) for key in PROFILE_KEYS}
+
+
+def test_real_snapshot_picks(real_suggestions):
+    picks = {key: {h.ticker for h in s.holdings} for key, s in real_suggestions.items()}
+    assert picks == REAL_PICKS
+
+
+def test_real_snapshot_portfolios_are_pairwise_different(real_suggestions):
+    picks = [frozenset(h.ticker for h in real_suggestions[key].holdings) for key in PROFILE_KEYS]
+    assert len(set(picks)) == 3
+
+
+def test_real_snapshot_portfolios_span_four_sectors(real_suggestions):
+    for suggestion in real_suggestions.values():
+        assert len(suggestion.sectors) == len({h.sector for h in suggestion.holdings}) == 4
+
+
+def test_real_snapshot_risk_rises_from_conservative_to_growth(real_suggestions):
+    c, b, g = (real_suggestions[key] for key in PROFILE_KEYS)
+    assert c.portfolio_volatility < b.portfolio_volatility < g.portfolio_volatility
+    assert c.weighted_avg_volatility < b.weighted_avg_volatility < g.weighted_avg_volatility
+    assert g.portfolio_return > c.portfolio_return
+
+
+def test_real_snapshot_headline_numbers(real_suggestions):
+    expected = {
+        "conservative": (0.1349, 0.2019, 0.3044),
+        "balanced": (0.1433, 0.2479, 0.3377),
+        "growth": (0.1493, 0.2644, 0.3522),
+    }
+    for key, (port_vol, avg_vol, ret) in expected.items():
+        s = real_suggestions[key]
+        assert s.portfolio_volatility == pytest.approx(port_vol, abs=5e-5)
+        assert s.weighted_avg_volatility == pytest.approx(avg_vol, abs=5e-5)
+        assert s.portfolio_return == pytest.approx(ret, abs=5e-5)
