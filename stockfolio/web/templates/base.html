@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Stockfolio is an educational tool that shows how historical return, risk and diversification shape a simple four-stock portfolio.">
+  <title>{% block title %}Stockfolio{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234338ca'/%3E%3Cpath d='M7 21l6-6 4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/stockfolio.css', v=app_version) }}">
+  <script src="{{ url_for('static', filename='js/stockfolio.js', v=app_version) }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="{{ url_for('web.index') }}">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" rx="9"></rect>
+          <path d="M7 21l6-6 4 4 8-9"></path>
+        </svg>
+        <span class="brand__text">
+          <span class="brand__name">Stockfolio</span>
+          <span class="brand__tagline">Learn how return, risk, and diversification shape a portfolio</span>
+        </span>
+      </a>
+      {% set endpoint = request.endpoint or '' %}
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="{{ url_for('web.index') }}"{% if endpoint in ('web.index', 'web.portfolio') %} aria-current="page"{% endif %}>Suggest</a></li>
+          <li><a href="{{ url_for('web.index') }}#analysis">Stock analysis</a></li>
+          <li><a href="{{ url_for('web.methodology') }}"{% if endpoint == 'web.methodology' %} aria-current="page"{% endif %}>Methodology</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <div class="edu-banner" role="note">
+    <div class="container edu-banner__inner">
+      <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8.25"></circle><path d="M10 9v5M10 6.2v.1"></path></svg>
+      <p><strong>Educational tool only — not financial advice.</strong> No trades are placed. Past performance does not predict future results.</p>
+    </div>
+  </div>
+
+  <main id="main" class="site-main" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <div class="site-footer__brand">
+        <span class="brand__name">Stockfolio</span>
+        <p>An educational portfolio suggestion engine for first-time investors.</p>
+      </div>
+      <dl class="site-footer__facts">
+        {% if layout_dataset %}
+        <div>
+          <dt>Data source</dt>
+          <dd>
+            {% set source_link = layout_dataset.source_url|web_url %}
+            {% if source_link %}<a href="{{ source_link }}" rel="noopener noreferrer">{{ layout_dataset.source }}</a>{% else %}{{ layout_dataset.source }}{% endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>Historical period</dt>
+          <dd>{{ layout_dataset.start_date|long_date }} – {{ layout_dataset.end_date|long_date }} ({{ layout_dataset.trading_days }} trading days, adjusted close)</dd>
+        </div>
+        {% endif %}
+        <div>
+          <dt>How numbers are made</dt>
+          <dd>No AI is used at runtime: every number comes from deterministic calculations on historical data.</dd>
+        </div>
+      </dl>
+    </div>
+  </footer>
+</body>
+</html>

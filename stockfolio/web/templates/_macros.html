@@ -1,0 +1,157 @@
+{% macro sector_badge(sector) -%}
+<span class="badge badge--{{ sector|sector_slug }}">{{ sector }}</span>
+{%- endmacro %}
+
+{% macro signed_pct(value, digits=2) -%}
+<span class="num tone-{{ value|tone }}">{{ value|pct(digits) }}</span>
+{%- endmacro %}
+
+{% macro signed_dollars(value) -%}
+<span class="num tone-{{ value|tone(2) }}">{{ value|signed_money }}</span>
+{%- endmacro %}
+
+{% macro sparkline(values, change, ticker) -%}
+{% set coords = sparkline_points(values) %}
+{% if coords %}
+<svg class="spark spark--{{ change|tone }}" viewBox="0 0 100 30" width="100" height="30" role="img" aria-label="{{ ticker }} price trend: {{ change|pct }} over the period" focusable="false"><polyline points="{{ coords }}"></polyline></svg>
+{%- else %}
+<span class="muted" aria-label="No trend data">—</span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro error_summary(errors, profiles) %}
+<div class="error-summary" role="alert" tabindex="-1" aria-labelledby="error-summary-title" data-error-summary>
+  <h2 class="error-summary__title" id="error-summary-title">
+    <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8.25"></circle><path d="M10 5.8v5.4M10 14v.1"></path></svg>
+    Please check {{ 'your answer' if errors|length == 1 else 'your answers' }}
+  </h2>
+  <ul class="error-summary__list">
+    {% for field, message in errors.items() %}
+    {% set target = ('profile-' ~ profiles[0].key) if (field == 'profile' and profiles) else field %}
+    <li><a href="#{{ target }}">{{ message }}</a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endmacro %}
+
+{% macro portfolio_form(form, profiles, compact=False) %}
+{% set errors = form.errors %}
+<form class="portfolio-form{{ ' portfolio-form--compact' if compact }}" method="get" action="{{ url_for('web.portfolio') }}" novalidate>
+  {% if errors %}{{ error_summary(errors, profiles) }}{% endif %}
+
+  <div class="field field--amount{{ ' field--invalid' if errors.amount }}">
+    <label class="field__label" for="amount">Investment amount</label>
+    {% if not compact %}
+    <p class="field__hint" id="amount-hint">In U.S. dollars, between {{ rules.MIN_AMOUNT|money }} and {{ rules.MAX_AMOUNT|money }}.</p>
+    {% endif %}
+    <div class="money-input">
+      <span class="money-input__prefix" aria-hidden="true">$</span>
+      <input class="money-input__control" id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="10,000" value="{{ form.amount }}"
+        {%- set described = ([] if compact else ['amount-hint']) + (['amount-error'] if errors.amount else []) %}
+        {%- if described %} aria-describedby="{{ described|join(' ') }}"{% endif %}
+        {%- if errors.amount %} aria-invalid="true"{% endif %}>
+    </div>
+    {% if errors.amount %}
+    <p class="field__error" id="amount-error"><span class="visually-hidden">Error: </span>{{ errors.amount }}</p>
+    {% endif %}
+  </div>
+
+  <fieldset class="field field--profile{{ ' field--invalid' if errors.profile }}"{% if errors.profile %} aria-describedby="profile-error"{% endif %}>
+    <legend class="field__label">Risk profile</legend>
+    {% if not compact %}
+    <p class="field__hint">How much ups and downs you are comfortable with. You can try all three.</p>
+    {% endif %}
+    <div class="profile-options">
+      {% for profile in profiles %}
+      <label class="profile-option" for="profile-{{ profile.key }}">
+        <input class="profile-option__input" type="radio" id="profile-{{ profile.key }}" name="profile" value="{{ profile.key }}"
+          {%- if form.profile == profile.key %} checked{% endif %}
+          {%- if errors.profile %} aria-invalid="true" aria-describedby="profile-error"{% endif %}>
+        <span class="profile-option__body">
+          <span class="profile-option__head">
+            <span class="profile-option__title">{{ profile.label }}</span>
+            <span class="profile-option__check" aria-hidden="true"></span>
+          </span>
+          {% if not compact %}
+          <span class="profile-option__summary">{{ profile.summary }}</span>
+          <span class="profile-option__meter" aria-hidden="true"><span style="width: {{ (profile.return_appetite * 100)|round(1) }}%"></span></span>
+          <span class="profile-option__focus">Score: {{ profile.return_appetite|pct_plain(0) }} return · {{ (1 - profile.return_appetite)|pct_plain(0) }} low risk</span>
+          <span class="profile-option__weighting">{{ profile.weighting_label }}</span>
+          {% endif %}
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+    {% if errors.profile %}
+    <p class="field__error" id="profile-error"><span class="visually-hidden">Error: </span>{{ errors.profile }}</p>
+    {% endif %}
+  </fieldset>
+
+  <div class="form-actions">
+    <button class="button button--primary" type="submit">{{ 'Update portfolio' if compact else 'Suggest my portfolio' }}</button>
+  </div>
+</form>
+{% endmacro %}
+
+{% macro sector_chips(sectors) %}
+<ul class="sector-chips" aria-label="Stocks per sector">
+  {% for sector, count in sectors %}
+  <li class="sector-chip"><span class="badge badge--{{ sector|sector_slug }}">{{ sector }}</span><span class="sector-chip__count num">{{ plural(count, 'stock') }}</span></li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro analysis_table(stocks, sparklines, dataset, sectors, selected=(), table_id='analysis-table') %}
+<div class="table-tools" data-table-tools="{{ table_id }}" hidden>
+  <div class="table-tools__filter">
+    <label for="{{ table_id }}-sector">Filter by sector</label>
+    <select id="{{ table_id }}-sector" data-sector-filter="{{ table_id }}">
+      <option value="">All sectors</option>
+      {% for sector, count in sectors %}
+      <option value="{{ sector }}">{{ sector }} ({{ count }})</option>
+      {% endfor %}
+    </select>
+  </div>
+  <p class="table-tools__status" aria-live="polite" data-filter-status="{{ table_id }}">Showing all {{ stocks|length }} stocks. Select a column heading to sort.</p>
+</div>
+<div class="table-scroll" role="region" aria-labelledby="{{ table_id }}-caption" tabindex="0">
+  <table class="data-table data-table--analysis" id="{{ table_id }}" data-sortable>
+    <caption id="{{ table_id }}-caption">
+      <span class="caption-text">Historical metrics for {{ plural(stocks|length, 'stock') }}. Adjusted close prices from {{ dataset.source }},
+      {{ dataset.start_date|long_date }} to {{ dataset.end_date|long_date }} ({{ dataset.trading_days }} trading days).</span>
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col" data-sort="text">Ticker</th>
+        <th scope="col" data-sort="text">Company</th>
+        <th scope="col" data-sort="text">Sector</th>
+        <th scope="col" class="num" data-sort="number">Start price</th>
+        <th scope="col" class="num" data-sort="number">End price</th>
+        <th scope="col" class="num" data-sort="number">Historical return</th>
+        <th scope="col" class="num" data-sort="number">Volatility</th>
+        <th scope="col" class="num" data-sort="number">Max drawdown</th>
+        <th scope="col">Trend</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for stock in stocks %}
+      {% set is_selected = stock.ticker in selected %}
+      <tr data-sector="{{ stock.sector }}"{% if is_selected %} class="is-selected"{% endif %}>
+        <th scope="row" data-value="{{ stock.ticker }}">
+          <span class="ticker">{{ stock.ticker }}</span>
+          {% if is_selected %}<span class="tag tag--selected">In portfolio</span>{% endif %}
+        </th>
+        <td data-value="{{ stock.name }}" class="cell-company">{{ stock.name }}</td>
+        <td data-value="{{ stock.sector }}">{{ sector_badge(stock.sector) }}</td>
+        <td class="num" data-value="{{ stock.start_price }}">{{ stock.start_price|price }}</td>
+        <td class="num" data-value="{{ stock.end_price }}">{{ stock.end_price|price }}</td>
+        <td class="num" data-value="{{ stock.historical_return }}">{{ signed_pct(stock.historical_return) }}</td>
+        <td class="num" data-value="{{ stock.volatility }}">{{ stock.volatility|pct_plain }}</td>
+        <td class="num" data-value="{{ stock.max_drawdown }}">{{ signed_pct(stock.max_drawdown) }}</td>
+        <td class="cell-spark">{{ sparkline(sparklines.get(stock.ticker), stock.historical_return, stock.ticker) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

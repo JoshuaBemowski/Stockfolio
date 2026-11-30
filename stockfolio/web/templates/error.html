@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} — Stockfolio{% endblock %}
+
+{% block content %}
+<section class="error-page" aria-labelledby="error-title">
+  <div class="container">
+    <div class="card error-page__card">
+      <p class="error-page__code num">{{ code }}</p>
+      <h1 id="error-title">{{ title }}</h1>
+      <p class="lead">{{ message }}</p>
+      <p class="error-page__actions">
+        <a class="button button--primary" href="{{ url_for('web.index') }}">Go to the portfolio builder</a>
+        <a class="button button--ghost" href="{{ url_for('web.methodology') }}">Read the methodology</a>
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}

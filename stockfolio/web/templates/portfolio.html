@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% from "_macros.html" import portfolio_form, analysis_table, sector_badge, signed_pct, signed_dollars, sector_chips %}
+
+{% set s = suggestion %}
+{% set profile = s.profile %}
+{% set series = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)'] %}
+
+{% block title %}Your {{ profile.label }} portfolio for {{ s.amount|money }} — Stockfolio{% endblock %}
+
+{% block content %}
+<section class="page-head" aria-labelledby="result-title">
+  <div class="container">
+    <p class="eyebrow">Your suggestion · {{ profile.label }} profile</p>
+    <h1 id="result-title">{{ plural(s.holdings|length, 'stock') }} for {{ s.amount|money }}</h1>
+    <p class="lead">
+      Chosen from {{ s.dataset.ticker_count }} stocks with the {{ profile.label }} score and spread across
+      {{ plural(s.sectors|length, 'sector') }}. Results show what this mix would have done from
+      {{ s.dataset.start_date|long_date }} to {{ s.dataset.end_date|long_date }}.
+    </p>
+  </div>
+</section>
+
+<div class="container results">
+  <section class="card refine" aria-labelledby="refine-title">
+    <div class="refine__head">
+      <h2 class="card__title card__title--small" id="refine-title">Try different values</h2>
+      <nav class="quick-links" aria-label="Same amount, other profiles">
+        <span class="quick-links__label">Same amount with:</span>
+        {% for option in profiles %}
+        <a class="pill{{ ' pill--active' if option.key == profile.key }}" href="{{ url_for('web.portfolio', amount=retry_amount, profile=option.key) }}"{% if option.key == profile.key %} aria-current="page"{% endif %}>Try {{ option.label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+    {{ portfolio_form(form, profiles, compact=True) }}
+  </section>
+
+  <section aria-labelledby="kpi-title">
+    <h2 class="visually-hidden" id="kpi-title">Summary</h2>
+    <ul class="kpi-grid">
+      <li class="kpi">
+        <span class="kpi__label">Amount invested</span>
+        <span class="kpi__value num">{{ s.amount|money }}</span>
+        <span class="kpi__note">Split across {{ plural(s.holdings|length, 'stock') }}</span>
+      </li>
+      <li class="kpi">
+        <span class="kpi__label">Estimated final value</span>
+        <span class="kpi__value num">{{ s.final_value|money }}</span>
+        <span class="kpi__note">If held for the whole period</span>
+      </li>
+      <li class="kpi">
+        <span class="kpi__label">Historical portfolio return</span>
+        <span class="kpi__value">{{ signed_pct(s.portfolio_return) }}</span>
+        <span class="kpi__note">Allocation-weighted sum of the stocks’ returns</span>
+      </li>
+      <li class="kpi">
+        <span class="kpi__label">Gain / loss</span>
+        <span class="kpi__value">{{ signed_dollars(s.gain) }}</span>
+        <span class="kpi__note">Estimated final value minus amount invested</span>
+      </li>
+      <li class="kpi">
+        <span class="kpi__label">Sectors covered</span>
+        <span class="kpi__value num">{{ plural(s.sectors|length, 'sector') }}</span>
+        <span class="kpi__note">{{ s.sectors|join(', ') }}</span>
+      </li>
+      <li class="kpi">
+        <span class="kpi__label">Estimated portfolio volatility</span>
+        <span class="kpi__value num">{{ s.portfolio_volatility|pct_plain }}</span>
+        {% set benefit = s.weighted_avg_volatility - s.portfolio_volatility %}
+        <span class="kpi__note">
+          {% if benefit|tone == 'positive' %}
+          {{ benefit|points }} points below the {{ s.weighted_avg_volatility|pct_plain }} weighted average of the holdings — the diversification benefit.
+          {% else %}
+          Same as the {{ s.weighted_avg_volatility|pct_plain }} weighted average of the holdings: no diversification benefit in this period.
+          {% endif %}
+        </span>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="allocation-title">
+    <header class="card__header">
+      <div>
+        <h2 class="card__title" id="allocation-title">Allocation</h2>
+        <p class="card__subtitle">How the {{ s.amount|money }} is split, and why each stock was picked.</p>
+      </div>
+    </header>
+
+    <div class="allocation">
+      {% set donut_label %}Allocation: {% for h in s.holdings %}{{ h.ticker }} {{ h.weight|pct_plain }}{{ ', ' if not loop.last }}{% endfor %}{% endset %}
+      <div class="donut" role="img" aria-label="{{ donut_label }}" style="background: conic-gradient({{ conic_stops(s.holdings|map(attribute='weight'), series) }});">
+        <div class="donut__hole">
+          <span class="donut__caption">Invested</span>
+          <span class="donut__value num">{{ s.amount|money }}</span>
+        </div>
+      </div>
+      <ul class="legend">
+        {% for h in s.holdings %}
+        <li class="legend__item">
+          <span class="legend__swatch" style="background: {{ series[loop.index0 % series|length] }};" aria-hidden="true"></span>
+          <span class="legend__ticker">{{ h.ticker }}</span>
+          <span class="legend__name">{{ h.name }}</span>
+          <span class="legend__weight num">{{ h.weight|pct_plain }}</span>
+          <span class="legend__amount num">{{ h.amount|money }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="table-scroll" role="region" aria-labelledby="holdings-caption" tabindex="0">
+      <table class="data-table data-table--holdings">
+        <caption id="holdings-caption">Suggested holdings for {{ s.amount|money }} ({{ profile.label }} profile)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Ticker</th>
+            <th scope="col">Company</th>
+            <th scope="col">Sector</th>
+            <th scope="col" class="num">Allocation</th>
+            <th scope="col" class="num">Amount</th>
+            <th scope="col" class="num">Historical return</th>
+            <th scope="col" class="num">Volatility</th>
+            <th scope="col" class="num">Est. value</th>
+          </tr>
+        </thead>
+        {% for h in s.holdings %}
+        <tbody class="holding">
+          <tr class="holding-row">
+            <th scope="row" id="holding-{{ h.ticker }}">
+              <span class="ticker"><span class="dot" style="background: {{ series[loop.index0 % series|length] }};" aria-hidden="true"></span>{{ h.ticker }}</span>
+              <span class="rank">Score rank #{{ h.score_rank }}</span>
+            </th>
+            <td class="cell-company">{{ h.name }}</td>
+            <td>{{ sector_badge(h.sector) }}</td>
+            <td class="num"><strong>{{ h.weight|pct_plain }}</strong></td>
+            <td class="num">{{ h.amount|money }}</td>
+            <td class="num">{{ signed_pct(h.historical_return) }}</td>
+            <td class="num">{{ h.volatility|pct_plain }}</td>
+            <td class="num">{{ h.estimated_value|money }}</td>
+          </tr>
+          <tr class="holding-reason">
+            <td colspan="8" headers="holding-{{ h.ticker }}">
+              <p class="holding-reason__text"><span class="holding-reason__label">Why it was selected</span> {{ h.reason }}</p>
+            </td>
+          </tr>
+        </tbody>
+        {% endfor %}
+        <tfoot>
+          <tr>
+            <th scope="row" colspan="3">Total <span class="total-note">portfolio return and volatility for the whole mix</span></th>
+            <td class="num"><strong>{{ s.holdings|sum(attribute='weight')|pct_plain }}</strong></td>
+            <td class="num"><strong>{{ s.holdings|sum(attribute='amount')|money }}</strong></td>
+            <td class="num">{{ signed_pct(s.portfolio_return) }}</td>
+            <td class="num">{{ s.portfolio_volatility|pct_plain }}</td>
+            <td class="num"><strong>{{ s.holdings|sum(attribute='estimated_value')|money }}</strong></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="profile-title">
+    <header class="card__header">
+      <div>
+        <h2 class="card__title" id="profile-title">How your risk profile shaped this portfolio</h2>
+        <p class="card__subtitle">{{ profile.label }} · {{ profile.weighting_label }}</p>
+      </div>
+    </header>
+    <div class="explain">
+      <div class="explain__col">
+        <h3 class="subheading">The {{ profile.label }} profile</h3>
+        <p class="explain__lead">{{ profile.description }}</p>
+        {% for paragraph in s.profile_explanation %}
+        <p>{{ paragraph }}</p>
+        {% endfor %}
+      </div>
+      <div class="explain__col">
+        <h3 class="subheading">How the stocks were chosen</h3>
+        {% for paragraph in s.selection_explanation %}
+        <p>{{ paragraph }}</p>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="compare-title">
+    <header class="card__header">
+      <div>
+        <h2 class="card__title" id="compare-title">Compared with simple equal splits</h2>
+        <p class="card__subtitle">Same amount, same period. Only the way the money is divided changes.</p>
+      </div>
+    </header>
+    <div class="compare">
+      <div class="compare__head" aria-hidden="true">
+        <span>Strategy</span>
+        <span class="compare__head-values">
+          <span>Historical return</span>
+          <span class="num">Est. final value</span>
+          <span class="num">Gain / loss</span>
+        </span>
+      </div>
+      <ul class="compare__list">
+        {% for row in comparisons %}
+        <li class="compare-row compare-row--{{ row.key }}">
+          <div class="compare-row__strategy">
+            <h3 class="compare-row__label">{{ row.label }}</h3>
+            <p class="compare-row__desc">{{ row.description }}</p>
+          </div>
+          <dl class="compare-row__values">
+            <div class="compare-row__return">
+              <dt>Historical return</dt>
+              <dd>
+                <span class="bar-track" aria-hidden="true"><span class="bar bar--{{ row.portfolio_return|tone }}" style="width: {{ bar_width(row.portfolio_return, row.scale) }}%;"></span></span>
+                {{ signed_pct(row.portfolio_return) }}
+              </dd>
+            </div>
+            <div class="compare-row__value">
+              <dt>Est. final value</dt>
+              <dd class="num">{{ row.final_value|money }}</dd>
+            </div>
+            <div class="compare-row__gain">
+              <dt>Gain / loss</dt>
+              <dd>{{ signed_dollars(row.gain) }}</dd>
+            </div>
+          </dl>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="callout">
+      {% for sentence in comparison_notes %}
+      <p>{{ sentence }}</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% set sc = s.scenario %}
+  <section class="card scenario" aria-labelledby="scenario-title">
+    <header class="card__header">
+      <div>
+        <h2 class="card__title" id="scenario-title">What if every selected stock fell {{ sc.decline_pct|pct_plain(0) }}?</h2>
+        <p class="card__subtitle">A simple stress test applied to the suggested amounts.</p>
+      </div>
+    </header>
+    <div class="scenario__grid">
+      <dl class="scenario__totals">
+        <div class="stat">
+          <dt>Starting value</dt>
+          <dd class="num">{{ sc.starting_value|money }}</dd>
+        </div>
+        <div class="stat stat--loss">
+          <dt>Estimated loss</dt>
+          <dd class="num tone-negative">{{ (-sc.estimated_loss)|money }}</dd>
+        </div>
+        <div class="stat">
+          <dt>Remaining value</dt>
+          <dd class="num">{{ sc.remaining_value|money }}</dd>
+        </div>
+      </dl>
+      <div class="table-scroll" role="region" aria-labelledby="scenario-caption" tabindex="0">
+        <table class="data-table data-table--compact">
+          <caption id="scenario-caption" class="visually-hidden">Effect of a {{ sc.decline_pct|pct_plain(0) }} fall on each holding</caption>
+          <thead>
+            <tr>
+              <th scope="col">Ticker</th>
+              <th scope="col" class="num">Amount</th>
+              <th scope="col" class="num">Loss</th>
+              <th scope="col" class="num">Remaining</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for line in sc.lines %}
+            <tr>
+              <th scope="row"><span class="ticker">{{ line.ticker }}</span></th>
+              <td class="num">{{ line.amount|money }}</td>
+              <td class="num tone-negative">{{ (-line.loss)|money }}</td>
+              <td class="num">{{ line.remaining|money }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td class="num">{{ sc.starting_value|money }}</td>
+              <td class="num tone-negative">{{ (-sc.estimated_loss)|money }}</td>
+              <td class="num">{{ sc.remaining_value|money }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+    <p class="note">
+      Because every stock falls by the same {{ sc.decline_pct|pct_plain(0) }}, diversification cannot soften this loss.
+      Diversification reduces company-specific risk, not market-wide (systematic) risk.
+    </p>
+  </section>
+
+  <section class="card card--flush" aria-labelledby="analysis-title" id="analysis">
+    <details class="disclosure">
+      <summary class="disclosure__summary">
+        <span>
+          <span class="card__title" id="analysis-title">All {{ stocks|length }} stocks the engine considered</span>
+          <span class="card__subtitle">Your {{ plural(selected|length, 'pick') }} are highlighted. Select to show the full analysis table.</span>
+        </span>
+        <span class="disclosure__icon" aria-hidden="true"></span>
+      </summary>
+      <div class="card__section">
+        {{ sector_chips(sectors) }}
+      </div>
+      {{ analysis_table(stocks, sparklines, dataset, sectors, selected=selected) }}
+    </details>
+  </section>
+
+  <aside class="disclaimer" aria-label="Disclaimer">
+    <svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8.25"></circle><path d="M10 9v5M10 6.2v.1"></path></svg>
+    <p>{{ s.disclaimer }}</p>
+  </aside>
+</div>
+{% endblock %}

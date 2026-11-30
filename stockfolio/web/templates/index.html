@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import portfolio_form, analysis_table, sector_chips %}
+
+{% block title %}{% if form.errors %}Error: {% endif %}Stockfolio — Suggest a starter portfolio{% endblock %}
+
+{% block content %}
+<section class="hero" aria-labelledby="hero-title">
+  <div class="container hero__grid">
+    <div class="hero__copy">
+      <p class="eyebrow">Portfolio suggestion engine for first-time investors</p>
+      <h1 id="hero-title">See how a first stock portfolio could be built — and why.</h1>
+      <p class="lead">
+        Enter an amount and pick how much risk feels comfortable. Stockfolio looks at one year of real
+        prices for {{ dataset.ticker_count }} well-known U.S. companies, scores every stock for your risk
+        profile, and suggests {{ rules.PORTFOLIO_SIZE }} stocks from different sectors with a dollar
+        amount for each. Every pick comes with a plain-English reason, a comparison with simply splitting
+        the money equally, and a “what if prices fell {{ rules.DECLINE_SCENARIO|pct_plain(0) }}?” check, so you can learn how return, risk and
+        diversification work together.
+      </p>
+      <dl class="hero__facts">
+        <div><dt>Stocks analyzed</dt><dd class="num">{{ dataset.ticker_count }}</dd></div>
+        <div><dt>Sectors</dt><dd class="num">{{ dataset.sector_count }}</dd></div>
+        <div><dt>Trading days</dt><dd class="num">{{ dataset.trading_days }}</dd></div>
+      </dl>
+    </div>
+
+    <section class="card form-card" aria-labelledby="form-title">
+      <h2 class="form-card__title" id="form-title">Build my portfolio</h2>
+      <p class="form-card__intro">Two questions. Nothing is saved and no trades are placed.</p>
+      {{ portfolio_form(form, profiles) }}
+    </section>
+  </div>
+</section>
+
+<section class="steps" aria-labelledby="steps-title">
+  <div class="container">
+    <h2 class="section-kicker" id="steps-title">How it works</h2>
+    <ol class="steps__list">
+      <li class="step">
+        <span class="step__number" aria-hidden="true">1</span>
+        <div>
+          <h3 class="step__title">Analyze {{ dataset.ticker_count }} stocks</h3>
+          <p>Historical return, volatility and worst drop are measured from daily adjusted closing prices.</p>
+        </div>
+      </li>
+      <li class="step">
+        <span class="step__number" aria-hidden="true">2</span>
+        <div>
+          <h3 class="step__title">Score by your risk profile</h3>
+          <p>Each profile balances “higher past return” against “smaller price swings” differently.</p>
+        </div>
+      </li>
+      <li class="step">
+        <span class="step__number" aria-hidden="true">3</span>
+        <div>
+          <h3 class="step__title">Pick {{ rules.PORTFOLIO_SIZE }} stocks across sectors</h3>
+          <p>The best-scoring stock from each sector is taken until there are {{ rules.PORTFOLIO_SIZE }}, then the money is split between them.</p>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="analysis" aria-labelledby="analysis-title">
+  <div class="container">
+    <header class="section-header">
+      <div>
+        <p class="eyebrow">Step 1 in detail</p>
+        <h2 id="analysis-title">Stock analysis</h2>
+        <p class="section-header__lead">
+          Every stock the engine can choose from, measured over the same period. <strong>Historical return</strong>
+          is the change from the first to the last adjusted close. <strong>Volatility</strong> is how much the
+          price swung day to day (annualized). <strong>Max drawdown</strong> is the worst fall from a previous high.
+        </p>
+      </div>
+    </header>
+    <div class="card card--flush">
+      <div class="card__section">
+        <h3 class="subheading">Stocks per sector</h3>
+        {{ sector_chips(sectors) }}
+      </div>
+      {{ analysis_table(stocks, sparklines, dataset, sectors) }}
+    </div>
+  </div>
+</section>
+{% endblock %}

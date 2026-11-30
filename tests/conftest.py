@@ -1,6 +1,6 @@
 """Shared fixtures.
 
-`FakeRepository` is a tiny, hand-checkable dataset (8 stocks, 5 sectors, 6 trading days)
+`FakeRepository` is a tiny, hand-checkable dataset (8 stocks, 6 sectors, 6 trading days)
 that implements `models.StockDataSource`. Domain and web tests use it so they do not depend
 on the real yfinance snapshot. Tests that need the real snapshot use `real_repo`.
 """
