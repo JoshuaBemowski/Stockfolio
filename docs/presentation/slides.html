@@ -1,21 +1,154 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
+<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Stockfolio slides</title><style>
 @page { size: 13.333in 7.5in; margin: 0; }
 html, body { margin: 0; padding: 0; }
-section { width: 13.333in; height: 7.5in; padding: 0.5in 0.7in; box-sizing: border-box; overflow: hidden;
-  page-break-after: always; page-break-inside: avoid;
-  font-family: Calibri, sans-serif; color: #1c2430; border-left: 0.16in solid #1f6f6a; background: #f7f8f6; }
-section:last-child { page-break-after: auto; }
-h1 { font-size: 34pt; margin: 0 0 0.15in; }
-.sub { color: #1f6f6a; font-size: 20pt; font-weight: 700; margin: 0 0 0.35in; }
-li { font-size: 22pt; margin: 0.12in 0; }
+section { width: 13.333in; min-height: 7.5in; padding: 0.45in 0.7in; box-sizing: border-box;
+  page-break-after: always; font-family: Calibri, Carlito, sans-serif; color: #1c2430;
+  border-left: 0.16in solid #1f6f6a; background: #f7f8f6; margin-bottom: 0.2in; }
+h1 { font-size: 32pt; margin: 0 0 0.1in; }
+.sub { color: #1f6f6a; font-size: 17pt; font-weight: 700; margin: 0 0 0.2in; }
+li { font-size: 16pt; margin: 0.06in 0; }
+table { border-collapse: collapse; font-size: 12.5pt; margin: 0.15in 0; }
+th { background: #1f6f6a; color: #fff; text-align: left; }
+th, td { border: 1px solid #c9d3d1; padding: 4px 8px; }
+.note, .presenter { color: #3d4a57; font-size: 13pt; }
+details { margin-top: 0.2in; font-size: 12pt; white-space: pre-wrap; }
 </style></head><body>
-<section><h1>Stockfolio</h1><p class='sub'>An educational stock portfolio suggestion engine</p><ul><li>Amount in, risk profile in, four stocks out.</li><li>Historical illustration only. No trades. No promised return.</li><li>Team: William Nguyen, Amy Wong, Bryce Brewster, and Joshua Bemowski.</li></ul></section>
-<section><h1>The problem</h1><p class='sub'>First-time investors need a worked example, not a stock tip</p><ul><li>A literacy organization wants beginners to see return, risk, and diversification together.</li><li>The user knows a dollar amount and a comfort level. They do not know the vocabulary yet.</li><li>Success: they can explain the suggestion, the equal-weight comparison, and a 10% drop.</li></ul></section>
-<section><h1>How the application works</h1><p class='sub'>One form. One past year. One explanation.</p><ul><li>Enter an amount and choose Conservative, Balanced, or Growth.</li><li>The engine scores 20 stocks, picks 4 from at least 3 sectors, and allocates 100%.</li><li>The page shows percentages, dollars, why each stock was picked, an equal-weight comparison, and a 10% decline.</li><li>Invalid input (blank, negative, non-numeric, unknown profile) is rejected on the form.</li></ul></section>
-<section><h1>Requirements and system model</h1><p class='sub'>What goes in, what must come out</p><ul><li>Inputs: investment amount and one of three risk profiles. No login.</li><li>Data: 20 stocks, 9 sectors, 251 trading days, adjusted closes from Yahoo Finance via yfinance.</li><li>Required math: historical return = (final − initial) / initial. Portfolio return = weighted sum.</li><li>Output: 4 stocks, ≥ 3 sectors, 100% allocated, reasons, equal-weight comparison, 10% scenario.</li></ul></section>
-<section><h1>Architecture and modules</h1><p class='sub'>A layered monolith. The page never opens a CSV.</p><ul><li>Presentation (Flask): GET /, /portfolio, /methodology, /api/stocks, /api/profiles, /api/portfolio.</li><li>PortfolioService facade: validate → analyze → strategy → dollars, benchmarks, scenario.</li><li>Domain modules: validation, analytics, strategies, portfolio math.</li><li>Data: StockRepository reads the committed snapshot. fetch_data.py talks to yfinance offline only.</li></ul></section>
-<section><h1>Suggestion strategy</h1><p class='sub'>One pipeline. Three risk targets.</p><ul><li>Score = α × return rank − (1 − α) × |volatility rank − τ|.</li><li>Conservative τ 0.00, α 0.30, weights ∝ 1/volatility. Balanced τ 0.50, α 0.50, return per unit of risk. Growth τ 1.00, α 0.65, weights ∝ return.</li><li>Take positive-return stocks first, at most one per sector, four stocks, weights 10–40% summing to 100%.</li><li>On $10,000: Conservative +30.44%, Balanced +33.77%, Growth +35.22%. Volatility rises in that order.</li></ul></section>
-<section><h1>One design decision</h1><p class='sub'>Strategy pattern, plus a frozen data snapshot</p><ul><li>RiskStrategy holds scoring, the sector rule, and the explanation shape. Three subclasses change only weights and wording.</li><li>The service stays a coordinator. A new profile is a class plus a config row, not a new branch in the web layer.</li><li>Cost: more types than a dict of functions. We accepted that so the shared pipeline and the varying policy stay obvious.</li><li>The site reads committed CSVs. Yahoo is used only to refresh the snapshot, so a graded run is reproducible.</li></ul></section>
-<section><h1>Testing</h1><p class='sub'>604 tests passed. Six categories.</p><ul><li>Input validation (92) and HTTP 400 for blank, negative, and non-numeric amounts.</li><li>Calculation tests (46 analytics, 121 portfolio) against hand-computed fake prices.</li><li>Strategy tests (87) for the score, four stocks, three sectors, and weight bounds.</li><li>Data (53), service (81), and web/API (124), including a real-snapshot regression of the three published portfolios.</li><li>A spreadsheet recomputes the $10,000 case with formulas. See docs/verification.</li></ul></section>
-<section><h1>What $10,000 illustrated, and the limits</h1><p class='sub'>28 Nov 2025 – 27 Nov 2026. Not a forecast.</p><ul><li>Conservative: DUK, KO, JNJ, CVX. Balanced: JNJ, XOM, AAPL, WMT. Growth: XOM, KO, LLY, AAPL.</li><li>Equal-weight of all 20 returned +14.33%. A 10% drop in every selected stock leaves $9,000.</li><li>Limits: one year, a hand-picked large-cap list, no fees or taxes, not personal advice.</li><li>Diversification lowered volatility versus the average stock. It did not soften the uniform 10% drop.</li></ul></section>
-<section><h1>Before you submit</h1><p class='sub'>The repository is the submission. The Loom link still has to be pasted in.</p><ul><li>README: setup, data source, features, report, slides, and a line for the one-minute Loom URL.</li><li>Report: docs/report. Slides: docs/presentation. Tests and the workbook: docs/verification.</li><li>Screenshots: docs/screenshots. AI disclosure: docs/AI_USE.md.</li><li>Team names are on the title slide and in the report. Paste the Loom URL into README.md.</li></ul></section></body></html>
+<section><h1>Stockfolio: what did we build and why?</h1><p class='sub'>Team: William Nguyen, Amy Wong, Bryce Brewster, and Joshua Bemowski</p><ul><li>Problem: beginners rarely see how return, risk, and diversification trade off; they get stock tips instead.</li><li>Client: a financial-literacy organization. User: a first-time investor with an amount and a comfort level.</li><li>Goal: one worked example. Enter an amount, pick Conservative, Balanced, or Growth, get 4 stocks with reasons.</li><li>No login, no trades, no promised return. Historical data only.</li></ul><p class='presenter'>Presenter: William Nguyen</p><details><summary>Speaker script</summary>Slide 1 — What Did We Build and Why?
+
+[Problem]
+First-time investors hear three words constantly: return, risk, and diversification.
+
+Most of them have never seen how those three trade off. They usually learn from a stock tip.
+
+[Customer]
+Our client is a financial-literacy organization.
+
+Their user knows how much they want to invest, and how much up-and-down they can stomach. They don&#x27;t know the vocabulary yet.
+
+[Goal]
+So the app teaches through one worked example, not a lecture.
+
+You enter an amount, pick Conservative, Balanced, or Growth, and get four stocks with a reason for each.
+
+No login, no trades, and no promised return.</details></section>
+<section><h1>How does it work?</h1><p class='sub'>Six steps from the form to the explanation</p><p class='note'>System model: Input → Validate → Analyze → Score &amp; select → Allocate → Explain &amp; compare</p><table><tr><th>Ticker</th><th>Sector</th><th>Weight</th><th>Dollars</th></tr><tr><td>JNJ</td><td>Healthcare</td><td>32.11%</td><td>$3,211</td></tr><tr><td>XOM</td><td>Energy</td><td>29.20%</td><td>$2,920</td></tr><tr><td>AAPL</td><td>Technology</td><td>22.49%</td><td>$2,249</td></tr><tr><td>WMT</td><td>Consumer Defensive</td><td>16.20%</td><td>$1,620</td></tr></table><p class='presenter'>Presenter: William Nguyen</p><details><summary>Speaker script</summary>Slide 2 — How Does It Work?
+
+[Flow]
+Behind the form there are six steps.
+
+Check the input: blank, negative, zero, or letters get a clear error.
+
+Analyze 20 well-known stocks across nine sectors, using a year of adjusted prices from Yahoo Finance.
+
+Pick four from at least three sectors, allocate 100% of the money, then explain and compare.
+
+[Example]
+Here is Balanced with $10,000: Johnson &amp; Johnson, ExxonMobil, Apple, and Walmart. Four sectors, in percentages and dollars.
+
+Last year that mix returned 33.77%, about $13,377.
+
+If every stock fell 10%, you would lose $1,000 and keep $9,000.
+
+[Handoff]
+Amy will show you how it&#x27;s built.</details></section>
+<section><h1>How is it built?</h1><p class='sub'>A layered monolith: one Flask process; pages only call PortfolioService</p><ul><li>Short workflow, no accounts, data fits in memory.</li><li>A separate API service or database would add failure points.</li><li>Only the Data layer reads the CSV snapshot.</li><li>The site never calls Yahoo or an AI service while running.</li></ul><p class='note'>Architecture: Browser → Presentation (Flask) → PortfolioService → Validation · Analytics · Strategies · Portfolio math → Data (StockRepository)</p><p class='presenter'>Presenter: Amy Wong</p><details><summary>Speaker script</summary>Slide 3 — How Is It Built?
+
+[Architecture]
+Stockfolio is a layered monolith: one Flask process that serves the pages and does the math.
+
+[Why]
+The workflow is short, there are no accounts, and the data fits in memory.
+
+A separate service or a database would only add more ways to break.
+
+[The layers]
+The browser talks to the web layer, and that layer has no strategy logic.
+
+It calls exactly one thing: PortfolioService, a facade that runs validate, analyze, score, allocate, compare.
+
+Below it are four modules. At the bottom, the data layer reads a saved snapshot of prices.
+
+So the site never calls Yahoo, or any AI service, while you are using it.</details></section>
+<section><h1>What does each module expose?</h1><p class='sub'>Each layer only calls the one below it, so every module is tested alone</p><table><tr><th>Module</th><th>Main internal API</th><th>Responsibility</th></tr><tr><td>Service facade</td><td>PortfolioService.suggest(amount, profile)</td><td>One entry point for pages and JSON</td></tr><tr><td>Validation</td><td>validate_inputs(amount_raw, profile_raw)</td><td>Clean values, or one message per bad field</td></tr><tr><td>Analytics</td><td>historical_return(prices), annualized_volatility(prices)</td><td>Per-stock return, volatility, drawdown</td></tr><tr><td>Strategies</td><td>get_strategy(profile) → .score() .select() .weights()</td><td>Pick 4 stocks in ≥ 3 sectors, weight, explain</td></tr><tr><td>Portfolio math</td><td>allocate_dollars(), portfolio_return(), equal_weight_comparison(), decline_scenario()</td><td>Dollars, weighted return, comparisons, 10% case</td></tr><tr><td>Data</td><td>StockRepository.load_prices(), load_stocks()</td><td>Read and check the committed snapshot</td></tr><tr><td>Web (HTTP)</td><td>GET /portfolio, /methodology, /api/stocks, /api/portfolio</td><td>Pages, JSON, HTTP 400 on bad input</td></tr></table><p class='presenter'>Presenter: Amy Wong</p><details><summary>Speaker script</summary>Slide 4 — What Does Each Module Expose?
+
+[Internal APIs]
+Each module exposes just a few calls.
+
+The service&#x27;s suggest takes the amount and the profile and returns the whole portfolio.
+
+Validation returns clean values, or one message per bad field.
+
+Analytics computes historical return, final price minus initial price, divided by initial, plus volatility.
+
+Strategies scores, selects, and weights the stocks.
+
+Portfolio math turns weights into dollars, adds up the weighted return, and builds the comparisons and the 10% drop.
+
+[Bottom line]
+Each layer only talks to the one below it, so every module can be tested on its own.
+
+Bryce will explain how the stocks get picked.</details></section>
+<section><h1>How does it pick the stocks?</h1><p class='sub'>One scoring pipeline, three risk targets</p><p><strong>score = α × return rank − (1 − α) × |volatility rank − τ|</strong></p><ul><li>Positive-return stocks first; add the best stock from each new sector until there are 4.</li><li>Each weight between 10% and 40%; weights sum to 100%.</li></ul><table><tr><th>Profile</th><th>τ</th><th>α</th><th>Weights follow</th><th>$10,000 result</th><th>Volatility</th></tr><tr><td>Conservative</td><td>0.00</td><td>0.30</td><td>1 / volatility</td><td>+30.44% → $13,043.98</td><td>13.49%</td></tr><tr><td>Balanced</td><td>0.50</td><td>0.50</td><td>return ÷ volatility</td><td>+33.77% → $13,377.46</td><td>14.33%</td></tr><tr><td>Growth</td><td>1.00</td><td>0.65</td><td>past return</td><td>+35.22% → $13,522.11</td><td>14.93%</td></tr></table><p class='note'>Calibrated on this one-year snapshot so volatility rises Conservative → Balanced → Growth.</p><p class='presenter'>Presenter: Bryce Brewster</p><details><summary>Speaker script</summary>Slide 5 — How Does It Pick the Stocks?
+
+[The score]
+Every stock gets a return rank and a volatility rank, from zero to one.
+
+Each profile has a target risk and a return appetite. The score rewards return and penalizes distance from the target.
+
+[Profiles]
+Conservative aims calm. Balanced aims for the middle. Growth aims volatile and cares most about return.
+
+[Rules]
+Positive returns go first. We add one new sector at a time until we have four, and every weight stays between 10 and 40 percent.
+
+[Result]
+Volatility climbs from 13.5 to 14.3 to 14.9 percent, and returns climb from 30.4 to 33.8 to 35.2.
+
+We tuned that on this year&#x27;s data, and the app says so.</details></section>
+<section><h1>What was our key design decision?</h1><p class='sub'>The Strategy pattern for the three risk profiles</p><ul><li>RiskStrategy holds the shared pipeline: scoring, sector rule, explanations.</li><li>Subclasses change only the weight rule and the wording.</li><li>Benefit: a new profile is one class plus one config row; no if-profile branches; each profile tested alone.</li><li>Trade-off: more types than a dict of functions.</li></ul><p class='note'>Strategy pattern: RiskStrategy ← Conservative, Balanced, Growth; get_strategy(profile) picks one.</p><p class='presenter'>Presenter: Bryce Brewster</p><details><summary>Speaker script</summary>Slide 6 — What Was Our Key Design Decision?
+
+[Strategy pattern]
+We used the Strategy pattern.
+
+One base class holds everything shared: scoring, the sector rule, and the explanations. Three small subclasses change only the weights and the wording.
+
+[Why]
+The service never asks, &quot;Is this Growth?&quot; Adding a fourth profile is one class and one config line, and each profile is tested on its own.
+
+[Trade-off]
+It costs a few more classes than a simple lookup table. We took that, because what is shared and what changes are easy to find.
+
+[Handoff]
+Joshua will show you how we tested it.</details></section>
+<section><h1>How did we test it?</h1><p class='sub'>604 automated tests passed · 8 acceptance criteria in 6 categories</p><table><tr><th>Acceptance-criteria category</th><th>Criteria</th><th>How it was tested</th><th>Result</th></tr><tr><td>Data and reproducibility</td><td>AC 1, 3</td><td>test_data_loader (53), snapshot tests in test_service</td><td>Pass</td></tr><tr><td>Input validation</td><td>AC 2</td><td>test_validation (92); web tests expect HTTP 400 + message</td><td>Pass</td></tr><tr><td>Calculation accuracy</td><td>AC 3, 7</td><td>test_analytics (46), test_portfolio (121), Excel formulas</td><td>Pass</td></tr><tr><td>Portfolio rules</td><td>AC 4</td><td>test_strategies (87): 4 stocks, ≥ 3 sectors, 100%, 10–40%</td><td>Pass</td></tr><tr><td>Output and comparison</td><td>AC 5, 6</td><td>test_web (124), test_service (81), screenshots</td><td>Pass</td></tr><tr><td>Explanation and limits</td><td>AC 8</td><td>methodology-page tests</td><td>Pass</td></tr></table><p class='note'>Spreadsheet check: Coca-Cola $71.2265 → $97.40 = +36.75%; the workbook recomputes the $10,000 case and matches the app.</p><p class='presenter'>Presenter: Joshua Bemowski</p><details><summary>Speaker script</summary>Slide 7 — How Did We Test It?
+
+[Results]
+We have 604 automated tests, and all of them pass. They cover eight acceptance criteria in six categories.
+
+[Categories]
+Data: the app loads the saved snapshot and never calls Yahoo during a visit.
+
+Input validation: 92 tests for bad amounts and missing profiles, each answered with a clear message, not a crash.
+
+Calculations: checked against fake prices with answers we worked out by hand.
+
+Portfolio rules: four stocks, at least three sectors, 100% allocated. Then the output, the comparisons, and the methodology page.
+
+[Spreadsheet check]
+We also rebuilt the $10,000 case in a spreadsheet. Coca-Cola goes from $71.23 to $97.40, plus 36.75%, and the app matches.</details></section>
+<section><h1>What did we learn, and where does it stop?</h1><p class='sub'>$10,000, 28 Nov 2025 – 27 Nov 2026. Historical, not a forecast.</p><ul><li>Conservative +30.44% · Balanced +33.77% · Growth +35.22%; equal split of all 20: +14.33%.</li><li>Conservative trails its own equal split (+32.14%): less return for a smoother ride.</li><li>A 10% drop in every holding loses $1,000 and leaves $9,000, however many sectors.</li></ul><ul><li>One year of data; a hand-picked list of large companies.</li><li>No fees or taxes; a teaching tool, not personal advice.</li><li>Real-data checks use one snapshot; the UI was checked in one browser.</li></ul><p class='presenter'>Presenter: Joshua Bemowski</p><details><summary>Speaker script</summary>Slide 8 — What Did We Learn, and Where Does It Stop?
+
+[Results]
+Conservative earned 30.4%, Balanced 33.8%, and Growth 35.2%. An even split of all 20 stocks earned 14.3%.
+
+[The honest part]
+Conservative did slightly worse than an even split of its own four stocks. It traded a little return for a smoother ride, and that is exactly the lesson we want a beginner to see.
+
+And a 10% drop still costs $1,000, no matter how many sectors you hold.
+
+[Limits]
+One year of data, a hand-picked list of big companies, no fees or taxes, and testing on one snapshot and one browser.
+
+[Closing line]
+It is a teaching tool, not financial advice. Thank you. We are happy to take questions.</details></section>
+</body></html>
