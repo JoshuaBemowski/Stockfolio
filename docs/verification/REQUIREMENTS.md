@@ -18,17 +18,17 @@ Checked against the running app, the test suite (604 passed), and the files in t
 | Strategy and limitations explained | Methodology page and report sections 6 and 11 | Met |
 | No AI at runtime | No AI client in `stockfolio/`. Disclosure in `docs/AI_USE.md` | Met |
 | Up to 20 stocks, at least 3 sectors, about one year, adjusted close | 20 stocks, 9 sectors, 251 days, Adj Close | Met |
-| Report about 1,500–2,000 words with all 13 sections | `docs/report/final-report.md`, about 2,030 words excluding headings | Met |
-| Architecture diagram, pattern, 4–6 modules | `docs/report/architecture.svg`, Strategy pattern, six modules | Met |
-| Six to eight acceptance criteria, mapped to tests | Report section 8 and `docs/verification/TEST_RESULTS.md` | Met |
+| Report about 1,500–2,000 words with all 13 sections | `docs/report/final-report.md`, about 1,910 words of prose plus two tables | Met |
+| Architecture diagram, pattern, 4–6 modules | Figure 1 in the report (Word, PDF, HTML), `docs/report/architecture.svg`, Strategy pattern, six modules | Met |
+| Six to eight acceptance criteria, mapped to tests | Report section 8, the criterion-by-criterion table in section 9, and `docs/verification/TEST_RESULTS.md` | Met |
 | At least four risks | Report section 10 lists five | Met |
-| Slides, at most 10, covering architecture, modules, internal APIs, test categories | `docs/presentation/Stockfolio-Presentation.pptx` (10 slides) | Met |
+| Slides, at most 10, covering architecture, modules, internal APIs, test categories | `docs/presentation/Stockfolio-Presentation.pptx` (8 slides, two per presenter): system model and architecture diagrams, module API table, strategy and Strategy-pattern diagram, acceptance-criteria categories with results and testing limitations; scripts in `speaker-scripts.md` | Met |
 | Screenshots | `docs/screenshots/` | Met |
 | Dataset or refresh instructions | `docs/DATA.md` and README | Met |
 | Test cases and calculation verification | `tests/` and `docs/verification/` | Met |
-| README contents required by the brief | `README.md` | Met, except the two open items below |
+| README contents required by the brief | `README.md`, with direct links to the report and slides | Met |
 | Team-member names | README and report title: William Nguyen, Amy Wong, Bryce Brewster, Joshua Bemowski | Met |
-| One-minute Loom URL in the README | Placeholder `LOOM_VIDEO_URL` | **Open.** Record the clip and paste the URL. |
+| One-minute Loom URL in the README | Linked as "View demo" in `README.md` | Met |
 | GitHub repository URL submitted on Canvas | This project is the source. Push it to the group repository if that remote is not this one. | **Open** if the group repo is not the remote this branch is pushed to. |
 
 ## What was exercised in the browser
