@@ -6,9 +6,8 @@ This is a teaching tool. It does not place trades and it does not promise a retu
 
 **Team members:** William Nguyen, Amy Wong, Bryce Brewster, and Joshua Bemowski.
 
-**One-minute Loom video:** paste the URL here before submitting the repository on Canvas.
+**One-minute Loom video:** [View demo](https://www.loom.com/share/375e04e426a44efe89b3d10e42156b75)
 
-`LOOM_VIDEO_URL`
 
 ## Features
 
