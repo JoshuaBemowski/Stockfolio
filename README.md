@@ -56,9 +56,11 @@ Yahoo Finance via yfinance 1.8.0. Adjusted closes from 28 November 2025 through 
 
 ## Report, slides, and disclosure
 
-- Report (Markdown, Word, PDF): [docs/report/](docs/report/)
+- Final report: [PDF](docs/report/final-report.pdf) · [Word](docs/report/final-report.docx) · [Markdown](docs/report/final-report.md)
+- Presentation slides (8 slides, two per presenter, about 6 minutes): [PDF](docs/presentation/Stockfolio-Presentation.pdf) · [PowerPoint](docs/presentation/Stockfolio-Presentation.pptx)
+- Speaker scripts for all four presenters: [docs/presentation/speaker-scripts.md](docs/presentation/speaker-scripts.md) (also in the PowerPoint speaker notes)
 - Architecture diagram: [docs/report/architecture.svg](docs/report/architecture.svg)
-- Slides (10 slides, PowerPoint and PDF): [docs/presentation/](docs/presentation/)
+- Test results and calculation verification: [docs/verification/](docs/verification/)
 - Screenshots: [docs/screenshots/](docs/screenshots/)
 - AI-use disclosure: [docs/AI_USE.md](docs/AI_USE.md)
 - Design notes: [docs/DESIGN.md](docs/DESIGN.md)
@@ -83,4 +85,4 @@ Yahoo Finance via yfinance 1.8.0. Adjusted closes from 28 November 2025 through 
 
 Runtime: Flask, pandas, numpy, gunicorn (`requirements.txt`).
 
-Tools used to build the snapshot, the workbook, the report, and the slides: yfinance, openpyxl, python-docx, python-pptx (`requirements-tools.txt`). The running site does not need those.
+Tools used to build the snapshot, the workbook, the report, and the slides: yfinance, openpyxl, python-docx, python-pptx (`requirements-tools.txt`). The running site does not need those. To rebuild the report and slides from `docs/report/final-report.md` and the slide definitions, run `.venv/bin/python -m scripts.build_deliverables` (the PDFs also need Google Chrome and LibreOffice).
