@@ -15,6 +15,7 @@ The running site does not call an AI API. Stock selection, weights, portfolio re
 ## Tools
 
 - Cursor cloud agents. The first implementation pass used a Claude model. The finishing pass (report, slides, verification workbook, strategy wording, and requirements check) used Grok in Cursor.
+- Claude (claude.ai) for a final check of the report and slides against the assignment brief. It added the architecture figure to the Word and PDF report, the acceptance-criteria test table, and the equal-weight figures for every profile, rebuilt the deck as eight slides (two per presenter), and drafted the speaker scripts. Its numbers were re-computed from `data/prices.csv`, and the group edited the scripts before presenting.
 - No other AI product is called from the code.
 
 The group is responsible for the result. Read the strategy in `stockfolio/strategies.py` and the numbers in `docs/verification` before presenting them.
